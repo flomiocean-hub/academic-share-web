@@ -11,7 +11,7 @@
 
    d    = { titleZh, titleOrig, source, date, abstract, editorial,
             keyPoints: [], url }
-   imgs = [ { file: File } ]   最多取前 2 張，可省略
+   imgs = [ { file: File } ]   張數不限，每列 2 張往下排，可省略
    ══════════════════════════════════════════════════════════════════════ */
 (function (global) {
 'use strict';
@@ -37,6 +37,7 @@ const C = {
   footer: '#8A7A50',
   white:  '#FFFFFF',
   accent: '#F0EAD8',
+  enText: '#3E4A40',   // 英文對照：比 sage 深，搭配 500 字重才不會糊
 };
 
 /* ── 語言 → 字型家族 ── */
@@ -108,6 +109,7 @@ async function loadCanvasFonts(sampleText = '', lang = 'zh') {
     document.fonts.load(`400 20px ${sans}`, t),
     document.fonts.load(`400 28px ${sans}`, t),
     document.fonts.load(`500 14px ${sans}`, t),
+    document.fonts.load(`500 20px ${sans}`, t),
     document.fonts.load(`700 17px ${sans}`, t),
     document.fonts.load(`700 20px ${sans}`, t),
     document.fonts.load(`700 26px ${sans}`, t),
@@ -199,6 +201,33 @@ function drawText(ctx, text, x, y, maxW, size, color, bold=false, lhMult=1.65) {
 /* ════════════════════════════════════════════════════════════════════
    全文版 JPEG（動態高度）
    ════════════════════════════════════════════════════════════════════ */
+/* ── 照片排版：每列 2 張往下排（各自在半欄內置中）；只有 1 張時滿版，奇數張的最後一張置中 ──
+   回傳 { items: [{ bmp, w, h, dx, dy }], totalH }，dx/dy 相對於照片區左上角 */
+async function layoutPhotos(imgs, innerW, gap, maxH) {
+  const items = [];
+  const halfW = Math.floor((innerW - gap) / 2);
+  let dy = 0;
+  for (let i = 0; i < imgs.length; i += 2) {
+    const row = imgs.slice(i, i + 2);
+    const cellW = (imgs.length === 1) ? innerW : halfW;
+    const rowItems = [];
+    for (const img of row) {
+      const b = await createImageBitmap(img.file);
+      const sc = Math.min(cellW / b.width, maxH / b.height);
+      rowItems.push({ bmp: b, w: Math.round(b.width * sc), h: Math.round(b.height * sc) });
+    }
+    if (row.length === 1) {
+      rowItems[0].dx = Math.round((innerW - rowItems[0].w) / 2);
+    } else {
+      rowItems[0].dx = Math.round((halfW - rowItems[0].w) / 2);
+      rowItems[1].dx = halfW + gap + Math.round((halfW - rowItems[1].w) / 2);
+    }
+    for (const it of rowItems) { it.dy = dy; items.push(it); }
+    dy += Math.max(...rowItems.map(it => it.h)) + gap;
+  }
+  return { items, totalH: items.length ? dy - gap : 0 };
+}
+
 async function renderFull(d, imgs) {
   imgs = imgs || [];
   await loadCanvasFonts(allTextOf(d), d.lang || 'zh');
@@ -216,32 +245,22 @@ async function renderFull(d, imgs) {
   const titleLines = wt(d.titleZh || chrome().noTitle,                     CW_INNER, fs(700, TITLE_SZ, true));
   const subTitleF  = (d.en && d.en.title) ? d.en.title : d.titleOrig;
   const enLines    = (subTitleF && subTitleF !== d.titleZh)
-                       ? wt(subTitleF, CW_INNER, fs(400, EN_SZ, false)) : [];
+                       ? wt(subTitleF, CW_INNER, fs(500, EN_SZ, false)) : [];
   const absLines   = d.abstract ? wt(d.abstract, CW_INNER, fs(400, ABST_SZ, false)) : [];
 
   // 英文對照摘要
   const EN_ABST_SZ = 22, EN_ABST_LH = 34;
-  const enAbsLines = (d.en && d.en.abstract) ? wt(d.en.abstract, CW_INNER, fs(400, EN_ABST_SZ, false)) : [];
+  const enAbsLines = (d.en && d.en.abstract) ? wt(d.en.abstract, CW_INNER, fs(500, EN_ABST_SZ, false)) : [];
 
   const IMG_GAP = 16;
-  let bmps = [], imgRowH = 0;
-  if (imgs.length > 0) {
-    const maxW = imgs.length === 2 ? Math.floor((CW_INNER - IMG_GAP) / 2) : CW_INNER;
-    const maxH = 500;
-    for (const img of imgs.slice(0, 2)) {
-      const b = await createImageBitmap(img.file);
-      const sc = Math.min(maxW / b.width, maxH / b.height);
-      bmps.push({ bmp: b, w: Math.round(b.width * sc), h: Math.round(b.height * sc) });
-    }
-    imgRowH = Math.max(...bmps.map(b => b.h));
-  }
+  const { items: bmps, totalH: imgRowH } = await layoutPhotos(imgs, CW_INNER, IMG_GAP, 500);
 
   let contentH = 108;                                         // gap after header
   contentH += (titleLines.length - 1) * TITLE_LH + 44;      // title + gap after last line (32px visual + 12px descender)
   contentH += 2 + 28;                                        // divider + gap
   if (enLines.length  > 0) contentH += enLines.length  * EN_LH   + 20;
   if (absLines.length > 0) contentH += absLines.length * ABST_LH + 16;
-  if (enAbsLines.length > 0) contentH += 18 + enAbsLines.length * EN_ABST_LH + 16;
+  if (enAbsLines.length > 0) contentH += 28 + enAbsLines.length * EN_ABST_LH + 16;
   if (imgRowH         > 0) contentH += imgRowH + 28;
   contentH += 28;                                            // bottom padding
 
@@ -295,7 +314,7 @@ async function renderFull(d, imgs) {
 
   // English subtitle
   if (enLines.length > 0) {
-    font(ctx, EN_SZ, false); ctx.fillStyle = C.sage;
+    ctx.font = fs(500, EN_SZ, false); ctx.fillStyle = C.enText;
     for (const ln of enLines) { ctx.fillText(ln, sx(MX, CW), y); y += EN_LH; }
     y += 20;
   }
@@ -308,11 +327,12 @@ async function renderFull(d, imgs) {
 
   // Abstract — 英文對照
   if (enAbsLines.length > 0) {
-    y += 18;
+    y += 28;
+    // y 是英文首行的基線（字頂約在 y-16），分隔線放在中文末行與英文字頂之間的空白
     ctx.strokeStyle = C.rule; ctx.lineWidth = 1;
     const dvL = rectX(MX, 140, CW);
-    ctx.beginPath(); ctx.moveTo(dvL, y - 12); ctx.lineTo(dvL + 140, y - 12); ctx.stroke();
-    font(ctx, EN_ABST_SZ, false); ctx.fillStyle = C.sage;
+    ctx.beginPath(); ctx.moveTo(dvL, y - 40); ctx.lineTo(dvL + 140, y - 40); ctx.stroke();
+    ctx.font = fs(500, EN_ABST_SZ, false); ctx.fillStyle = C.enText;
     for (const ln of enAbsLines) { ctx.fillText(ln, sx(MX, CW), y); y += EN_ABST_LH; }
     y += 16;
   }
@@ -320,11 +340,9 @@ async function renderFull(d, imgs) {
   // Photos
   if (bmps.length > 0) {
     y += 24;
-    const maxW = bmps.length === 2 ? Math.floor((CW_INNER - IMG_GAP) / 2) : CW_INNER;
-    let x = MX;
-    for (const { bmp, w, h } of bmps) {
-      ctx.drawImage(bmp, rectX(x, w, CW), y, w, h);
-      x += maxW + IMG_GAP;
+    for (const { bmp, w, h, dx, dy } of bmps) {
+      ctx.drawImage(bmp, rectX(MX + dx, w, CW), y + dy, w, h);
+      bmp.close();   // 張數不限後要即時釋放，否則手機上多張原圖會吃光記憶體
     }
   }
 
@@ -372,6 +390,7 @@ async function renderSummary(d, imgs) {
     navy:  '#1C2432', ivory: '#FAF7F2', gold:  '#B6935A',
     text:  '#1A1A28', grey:  '#6C7480', white: '#F8F4EE',
     ftxt:  '#9B9180',
+    enText: '#444B56',   // 英文對照：比 grey 深，搭配 500 字重
   };
 
   // ── 1. Measure on temp canvas to calculate height ────────────────
@@ -382,7 +401,7 @@ async function renderSummary(d, imgs) {
   const wt = (text, maxW, fStr) => { tc.font = fStr; return wrap(tc, text, maxW); };
 
   const F_TITLE = fs(700, 52, true);
-  const F_EN    = fs(400, 20, false);
+  const F_EN    = fs(500, 20, false);
   const F_PT    = fs(400, 28, false);
   const F_SMALL = fs(400, 17, false);
 
@@ -393,7 +412,7 @@ async function renderSummary(d, imgs) {
   const ptLinesList = points.map(pt => wt(pt, cw - CIRC_D - 18, F_PT));
 
   // 英文對照（每條重點下方）
-  const F_PT_EN = fs(400, 21, false);
+  const F_PT_EN = fs(500, 21, false);
   const EN_PT_LH = 30;
   const enPts = (d.en && Array.isArray(d.en.keyPoints)) ? d.en.keyPoints : [];
   const enPtLinesList = points.map((_, i) => enPts[i] ? wt(enPts[i], cw - CIRC_D - 18, F_PT_EN) : []);
@@ -401,17 +420,7 @@ async function renderSummary(d, imgs) {
   const edLines    = d.editorial ? wt(d.editorial, cw - 24, F_SMALL) : [];
 
   const SIMG_GAP = 16;
-  let sbmps = [], sImgRowH = 0;
-  if (imgs.length > 0) {
-    const maxW = imgs.length === 2 ? Math.floor((cw - SIMG_GAP) / 2) : cw;
-    const maxH = 500;
-    for (const img of imgs.slice(0, 2)) {
-      const b = await createImageBitmap(img.file);
-      const sc = Math.min(maxW / b.width, maxH / b.height);
-      sbmps.push({ bmp: b, w: Math.round(b.width * sc), h: Math.round(b.height * sc) });
-    }
-    sImgRowH = Math.max(...sbmps.map(b => b.h));
-  }
+  const { items: sbmps, totalH: sImgRowH } = await layoutPhotos(imgs, cw, SIMG_GAP, 500);
 
   let contentH = 28;
   contentH += 38 + 72;                                           // tag + gap
@@ -482,7 +491,7 @@ async function renderSummary(d, imgs) {
 
   // English subtitle
   if (enLines.length > 0) {
-    ctx.font = F_EN; ctx.fillStyle = F.grey;
+    ctx.font = F_EN; ctx.fillStyle = F.enText;
     for (const ln of enLines) { ctx.fillText(ln, sx(SM, SW), y); y += 28; }
     y += 14;
   }
@@ -517,7 +526,7 @@ async function renderSummary(d, imgs) {
     const enl = enPtLinesList[i] || [];
     if (enl.length) {
       ty += 4;
-      ctx.font = F_PT_EN; ctx.fillStyle = F.grey;
+      ctx.font = F_PT_EN; ctx.fillStyle = F.enText;
       for (const ln of enl) { ctx.fillText(ln, tx, ty + 22); ty += EN_PT_LH; }
       ty += 4;
     }
@@ -540,11 +549,9 @@ async function renderSummary(d, imgs) {
   // Photos
   if (sbmps.length > 0) {
     y += 4;
-    const maxW = sbmps.length === 2 ? Math.floor((cw - SIMG_GAP) / 2) : cw;
-    let x = SM;
-    for (const { bmp, w, h } of sbmps) {
-      ctx.drawImage(bmp, rectX(x, w, SW), y, w, h);
-      x += maxW + SIMG_GAP;
+    for (const { bmp, w, h, dx, dy } of sbmps) {
+      ctx.drawImage(bmp, rectX(SM + dx, w, SW), y + dy, w, h);
+      bmp.close();
     }
     y += sImgRowH + 24;
   }

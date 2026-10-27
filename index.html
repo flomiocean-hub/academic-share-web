@@ -589,6 +589,7 @@ canvas { display: none; }
         <p>或 <label>點擊選擇圖片<input type="file" id="fileInput" accept="image/*" multiple onchange="handleFiles(this.files)"></label></p>
       </div>
       <div id="imageThumbs"></div>
+      <div id="imageWarn" style="display:none;margin-top:8px;padding:8px 10px;font-size:12px;line-height:1.6;color:#b42318;background:rgba(180,35,24,0.06);border:1px solid rgba(180,35,24,0.3);border-radius:4px;"></div>
 
       <button id="analyzeBtn" onclick="analyzeContent()" disabled>
         <div class="spinner" id="spinner"></div>
@@ -780,7 +781,7 @@ canvas { display: none; }
           <div class="step-body">
             <h4>貼入文章內容</h4>
             <p>切換到「✏️ 分享」頁籤。將文章全文複製後貼入上方文字框。如有截圖，可直接拖曳或 Ctrl+V 貼入截圖區，AI 會同時讀取圖中文字與圖片。</p>
-            <div class="step-tip">最多可加入 2 張截圖。文字 + 圖片可同時使用。</div>
+            <div class="step-tip">截圖張數不限，字卡上每列排 2 張。照片太多超過大小上限時會提示你減少張數。文字 + 圖片可同時使用。</div>
           </div>
         </div>
         <div class="step-item">
@@ -878,7 +879,7 @@ canvas { display: none; }
 <canvas id="canvas" width="1080" height="1350"></canvas>
 
 <script src="config.js?v=14"></script>
-<script src="card-renderer.js?v=14"></script>
+<script src="card-renderer.js?v=17"></script>
 <script>
 'use strict';
 
@@ -887,7 +888,15 @@ let images             = [];
 let jpegDataUrlSummary = null;
 let jpegDataUrlFull    = null;
 let _imgSeq            = 0;
-const MAX_IMAGES = 2;
+// 照片張數不限，但所有照片會一起送進 /api/claude，伺服端 MAX_BODY_BYTES = 1,000,000 字元。
+// 總量超過預算時整批降一級畫質重壓；壓到最低級仍超過，就提示使用者減少張數。
+// 這個預算同時讓字卡高度維持在手機 canvas 上限內，不要只為了多放幾張就調高。
+const IMG_BUDGET = 850000;                // base64 字元數，預留原文與 JSON 的空間
+const IMG_TIERS  = [ { max: 1280, q: 0.85 }, { max: 1024, q: 0.75 }, { max: 800, q: 0.65 } ];
+let _imgTier = 0;
+let _imgQueue = Promise.resolve();
+let _imgPending = 0;                      // 佇列中尚未處理完的張數
+let _imgGen = 0;                          // clearAll 時遞增，讓佇列中的舊工作自動作廢
 
 /* ════════════════════ 多語言 ════════════════════ */
 // tab 顯示一律用中文短名。刻意不用 ISO 代碼——緬甸語的代碼是 my，
@@ -1192,7 +1201,7 @@ function absorbI18n(buffer) {
 function updateAnalyzeBtn() {
   const hasText   = document.getElementById('rawText').value.trim().length > 0;
   const hasImages = images.length > 0;
-  document.getElementById('analyzeBtn').disabled = !hasText && !hasImages;
+  document.getElementById('analyzeBtn').disabled = (!hasText && !hasImages) || imagesBlocked();
 }
 
 /* ── Image handling ── */
@@ -1212,35 +1221,68 @@ document.addEventListener('paste', e => {
 });
 
 function handleFiles(files) {
-  Array.from(files).slice(0, MAX_IMAGES - images.length).forEach(addImageFile);
+  Array.from(files).forEach(addImageFile);
 }
 
+function encodeImage(file, { max, q }) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let w = img.naturalWidth, h = img.naturalHeight;
+      if (w > max || h > max) {
+        const scale = Math.min(max / w, max / h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/jpeg', q));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('無法讀取圖片')); };
+    img.src = url;
+  });
+}
+
+const imagesSize = () => images.reduce((n, i) => n + i.base64.length, 0);
+const imagesOverBudget = () => imagesSize() > IMG_BUDGET;
+const imagesBlocked    = () => imagesOverBudget() || _imgPending > 0;   // 超量或還在處理照片時不可送出
+
+// 依序處理，避免一次拖多張時互相搶著重壓
 function addImageFile(file) {
-  if (images.length >= MAX_IMAGES) return;
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    const MAX = 1280;
-    let w = img.naturalWidth, h = img.naturalHeight;
-    if (w > MAX || h > MAX) {
-      const scale = Math.min(MAX / w, MAX / h);
-      w = Math.round(w * scale);
-      h = Math.round(h * scale);
-    }
-    const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-    const id = ++_imgSeq;
-    images.push({ id, file, dataUrl, base64: dataUrl.split(',')[1], mediaType: 'image/jpeg' });
+  if (!file) return;
+  const gen = _imgGen;
+  _imgPending++; updateAnalyzeBtn();
+  _imgQueue = _imgQueue.then(async () => {
+    if (gen !== _imgGen) return;
+    const dataUrl = await encodeImage(file, IMG_TIERS[_imgTier]);
+    if (gen !== _imgGen) return;
+    images.push({ id: ++_imgSeq, file, dataUrl, base64: dataUrl.split(',')[1], mediaType: 'image/jpeg' });
+    await fitImageBudget();
+  }).catch(e => console.warn(e)).finally(() => {
+    _imgPending = Math.max(0, _imgPending - 1);
     renderThumbs();
     updateAnalyzeBtn();
-  };
-  img.src = url;
+  });
 }
 
-function removeImage(id) { images = images.filter(i => i.id !== id); renderThumbs(); updateAnalyzeBtn(); }
+async function fitImageBudget() {
+  while (imagesOverBudget() && _imgTier < IMG_TIERS.length - 1) {
+    _imgTier++;
+    for (const im of images) {
+      im.dataUrl = await encodeImage(im.file, IMG_TIERS[_imgTier]);
+      im.base64  = im.dataUrl.split(',')[1];
+    }
+  }
+}
+
+function removeImage(id) {
+  images = images.filter(i => i.id !== id);
+  if (images.length === 0) _imgTier = 0;
+  renderThumbs(); updateAnalyzeBtn();
+}
 
 function renderThumbs() {
   document.getElementById('imageThumbs').innerHTML = images.map(img => `
@@ -1248,13 +1290,20 @@ function renderThumbs() {
       <img src="${img.dataUrl}" alt="">
       <button class="thumb-del" onclick="removeImage(${img.id})">✕</button>
     </div>`).join('');
+  const warn = document.getElementById('imageWarn');
+  if (imagesOverBudget()) {
+    warn.textContent = `⚠️ 照片太多（${images.length} 張），超過可送出的大小上限，請移除幾張後再解析。`;
+    warn.style.display = 'block';
+  } else {
+    warn.style.display = 'none';
+  }
 }
 
 /* ── AI Analyze ── */
 const FIELDS_ALL = ['titleZh','source','date','abstract','keyPoints','editorial','titleOrig','url'];
 
 function setAnalyzing(on) {
-  document.getElementById('analyzeBtn').disabled = on;
+  document.getElementById('analyzeBtn').disabled = on || imagesBlocked();
   document.getElementById('spinner').style.display = on ? 'block' : 'none';
   document.getElementById('analyzeBtnText').textContent = on ? '解析中…' : '重新解析';
 }
@@ -1410,6 +1459,7 @@ function parseJsonLoose(text) {
 
 async function analyzeContent() {
   if (!document.getElementById('rawText').value.trim() && images.length === 0) return;
+  if (imagesBlocked()) return;
   setAnalyzing(true);
   setSkeleton(true);
   setProgress(5, '連接 Claude API…');
@@ -1491,15 +1541,28 @@ function cardFileBase(d) {
 
 
 
+/* 字卡 JPEG 盡量壓在 1MB 內：LINE 的預覽圖上限 1MB，
+   而且兩張字卡會放在同一個請求送到 /api/proxy（Vercel 平台上限 4.5MB）。
+   照片少時第一輪 0.92 就過，畫質與原本相同。 */
+function cardJpeg(canvas) {
+  const MAX_B64 = Math.floor(1000000 * 4 / 3);
+  let url;
+  for (const q of [0.92, 0.85, 0.78, 0.7, 0.6]) {
+    url = canvas.toDataURL('image/jpeg', q);
+    if (url.length - url.indexOf(',') - 1 <= MAX_B64) break;
+  }
+  return url;
+}
+
 function _exportSummaryJpeg(canvas, filename) {
-  jpegDataUrlSummary = canvas.toDataURL('image/jpeg', 0.92);
+  jpegDataUrlSummary = cardJpeg(canvas);
   document.getElementById('previewImgSummary').src  = jpegDataUrlSummary;
   document.getElementById('dlLinkSummary').href     = jpegDataUrlSummary;
   document.getElementById('dlLinkSummary').download = filename;
 }
 
 function _exportFullJpeg(canvas, filename) {
-  jpegDataUrlFull = canvas.toDataURL('image/jpeg', 0.92);
+  jpegDataUrlFull = cardJpeg(canvas);
   document.getElementById('previewImgFull').src  = jpegDataUrlFull;
   document.getElementById('dlLinkFull').href     = jpegDataUrlFull;
   document.getElementById('dlLinkFull').download = filename;
@@ -1720,7 +1783,7 @@ function showStatus(msg, type='info') {
 
 function clearAll() {
   document.getElementById('rawText').value = '';
-  images = [];
+  images = []; _imgTier = 0; _imgGen++;
   renderThumbs();
   ['f_titleZh','f_titleOrig','f_source','f_date','f_abstract','f_url','f_keyPoints','f_editorial']
     .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
@@ -1796,7 +1859,7 @@ function historyEdit(id) {
     document.getElementById('f_keyPoints').value = (data.keyPoints || []).join('\n');
   if (document.getElementById('f_editorial') && data.editorial)
     document.getElementById('f_editorial').value = data.editorial || '';
-  document.getElementById('analyzeBtn').disabled = false;
+  document.getElementById('analyzeBtn').disabled = imagesBlocked();
   document.getElementById('analyzeBtnText').textContent = '重新解析';
   switchTab('share');
   window.scrollTo({ top: 0, behavior: 'smooth' });
