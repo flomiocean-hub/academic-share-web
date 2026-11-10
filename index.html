@@ -690,6 +690,11 @@ canvas { display: none; }
       <div class="preview-card">
         <div class="preview-card-header">
           <h3>📄 全文版</h3>
+          <div class="lang-tabs" id="fullStyleToggle" style="margin:0 8px 0 auto;align-items:center;" title="全文版樣式">
+            <span style="font-size:12px;color:var(--sage);">樣式</span>
+            <button type="button" class="lang-tab" data-style="classic"  onclick="setFullStyle('classic')">經典</button>
+            <button type="button" class="lang-tab" data-style="magazine" onclick="setFullStyle('magazine')">新版</button>
+          </div>
           <a id="dlLinkFull" class="btn btn-gold" style="font-size:12px;padding:6px 14px;" download="full_card.jpg">⬇ 下載</a>
         </div>
         <img id="previewImgFull" src="" alt="全文版預覽" style="max-width:100%;border:1px solid var(--border);border-radius:4px;display:block;">
@@ -879,7 +884,7 @@ canvas { display: none; }
 <canvas id="canvas" width="1080" height="1350"></canvas>
 
 <script src="config.js?v=14"></script>
-<script src="card-renderer.js?v=17"></script>
+<script src="card-renderer.js?v=18"></script>
 <script>
 'use strict';
 
@@ -1026,12 +1031,31 @@ function renderLangTabs() {
 
 function saveCurrentLang() {
   const kp = (document.getElementById('f_keyPoints') || {}).value || '';
+  const prev = langData[currentLang];
   langData[currentLang] = {
     title:     (document.getElementById('f_titleZh')   || {}).value?.trim() || '',
     editorial: (document.getElementById('f_editorial') || {}).value?.trim() || '',
     abstract:  (document.getElementById('f_abstract')  || {}).value?.trim() || '',
     keyPoints: kp.trim() ? kp.split('\n').map(x => x.trim()).filter(Boolean) : [],
   };
+  // 雜誌風欄位沒有對應的編輯框，覆寫時要保留，否則一切語言或重畫就消失。
+  // 但只保留「這一篇」的：換文章（重新解析／清除／載入歷史）時 articleSeq 會遞增，舊的就不帶過來。
+  if (prev && prev.magazine && prev.magazine.aid === articleSeq) langData[currentLang].magazine = prev.magazine;
+}
+
+/* 雜誌欄位綁定所屬文章。換文章時呼叫 newArticle()，所有語言的舊 magazine 一律清掉，
+   避免「B 篇的標題配 A 篇的段落」被送出去。 */
+let articleSeq = 0;
+function newArticle() {
+  articleSeq++;
+  for (const v of Object.values(langData)) if (v) delete v.magazine;
+}
+function setMagazine(raw) {
+  const mag = CardRenderer.normalizeMagazine ? CardRenderer.normalizeMagazine(raw) : null;
+  if (!langData.zh) langData.zh = EMPTY_LANG();
+  if (mag) langData.zh.magazine = Object.assign(mag, { aid: articleSeq });
+  else delete langData.zh.magazine;
+  return !!mag;
 }
 
 function loadLang(code) {
@@ -1160,13 +1184,13 @@ function updateTranslateBtn() {
   btn.textContent = n > 0 ? `🌏 產生其他語言（${n} 種）` : '🌏 產生其他語言';
 }
 
-/* 解析完成後把 i18n 收進 langData */
+/* 解析完成後把 i18n 收進 langData。整份 JSON 解析失敗回傳 -1。 */
 function absorbI18n(buffer) {
   let txt = buffer.trim().replace(/^```(?:json)?/, '').replace(/```$/, '').trim();
   const a = txt.indexOf('{'), b = txt.lastIndexOf('}');
-  if (a < 0 || b <= a) return 0;
+  if (a < 0 || b <= a) return -1;
   let obj;
-  try { obj = JSON.parse(txt.slice(a, b + 1)); } catch { return 0; }
+  try { obj = JSON.parse(txt.slice(a, b + 1)); } catch { return -1; }
 
   langData = {};
   langData.zh = {
@@ -1175,6 +1199,8 @@ function absorbI18n(buffer) {
     abstract:  obj.abstract  || '',
     keyPoints: Array.isArray(obj.keyPoints) ? obj.keyPoints : [],
   };
+  // 全文版雜誌風的欄位只存在 zh 主層級；不完整（例如沒有段落）就不存，選新版時會退回經典
+  setMagazine(obj);
   let n = 0;
   for (const [code, v] of Object.entries(obj.i18n || {})) {
     if (!LANG_META[code] || !v || code === 'zh') continue;
@@ -1360,10 +1386,23 @@ function buildPrompt() {
   "editorial": "核心發現一句話（最多 40 字，直接點出最重要的結果）",
   "keyPoints": ["重點1（含具體數據或結論，不超過 35 字）", "重點2", "重點3"],
   "abstract":  "文章摘要或主要內容（繁體中文，保留原文語氣，約 200–400 字）",
-  "url":       "原文連結或 DOI"${langSpec}
+  "url":       "原文連結或 DOI",
+  "tags":      ["主題標籤，2–3 個，每個不超過 6 字"],
+  "stats":     [{ "value": "原文中出現的數字", "label": "說明，不超過 10 字" }],
+  "sections":  [{ "heading": "小標，不超過 8 字", "body": "段落內文 80–130 字" }],
+  "why":       "為什麼值得關注，一句話，不超過 50 字",
+  "terms":     [{ "en": "英文專有名詞", "zh": "中文譯名" }]${langSpec}
 }
 
-${langRules}keyPoints 請給 3–5 條，每條直接切入核心數據或結論。若文章中有提及 AI、AI 模型、人工智慧、機器學習、大型語言模型（LLM）等相關技術，請務必將該段內容轉化為一條獨立重點列出，並在 abstract 中完整保留。若某欄找不到，填空字串。${rawText ? `\n\n文章內容：\n${rawText}` : ''}` });
+${langRules}keyPoints 請給 3–5 條，每條直接切入核心數據或結論。若文章中有提及 AI、AI 模型、人工智慧、機器學習、大型語言模型（LLM）等相關技術，請務必將該段內容轉化為一條獨立重點列出，並在 abstract 中完整保留。若某欄找不到，填空字串。
+
+tags／stats／sections／why／terms 是全文版雜誌排版用的欄位，只用繁體中文寫（i18n 內不要放這些欄位）：
+- tags：依這篇文章的實際主題判斷，不要套用固定分類。
+- stats：0–3 個。value 必須照抄原文中明確出現的數字（可附原文的單位），不可換算、不可改寫成概數、不可推算或自行加總；原文沒有明確數字就給空陣列 []。
+- sections：固定 3 段，建議順序為「發生什麼事」→「為什麼重要／怎麼做到」→「接下來／影響」，小標依內容改寫。每段可用 **…** 標出 1 個最關鍵的句子或詞（最多 1 處，不要整段加粗）。
+- why：要有觀點，說明這件事為什麼值得讀者關注，不可重述摘要或 editorial；沒有把握就給空字串 ""。
+- terms：0–4 組文中出現的英文專有名詞與中文對照，沒有就給空陣列 []。
+- 人名在 sections 中首次出現時寫成「中文譯名（English Name）」，例如：肖恩・穆爾豪斯（Sean Moorhouse）。${rawText ? `\n\n文章內容：\n${rawText}` : ''}` });
   return content;
 }
 
@@ -1457,12 +1496,22 @@ function parseJsonLoose(text) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
 }
 
+/* 解析沒有完整成功時：只信任畫面上 tryFill 填進去的欄位，丟掉 langData 裡上一篇的其他語言 */
+function resetToFilledFields() {
+  langData = {}; currentLang = 'zh';
+  saveCurrentLang();
+  loadLang('zh');
+  renderLangTabs();
+}
+
 async function analyzeContent() {
   if (!document.getElementById('rawText').value.trim() && images.length === 0) return;
   if (imagesBlocked()) return;
   setAnalyzing(true);
   setSkeleton(true);
   setProgress(5, '連接 Claude API…');
+  newArticle();                            // 先清掉上一篇的雜誌欄位，這次失敗也不會沿用
+  let gotDelta = false;
   try {
     // 保存原文與截圖，Step 2 的翻譯要重新拿原文跑（不從中文轉譯）
     lastSource = {
@@ -1474,18 +1523,29 @@ async function analyzeContent() {
       tier:    'analyze',
       system:  '你是醫療生技資訊整理助手。請萃取關鍵資訊並以繁體中文整理。只輸出 JSON，不要加任何說明。',
       content: buildPrompt(),
-      onDelta: tryFill,
+      onDelta: (buf) => { gotDelta = true; tryFill(buf); },
     });
 
     tryFill(full);
-    absorbI18n(full);
+    const absorbed = absorbI18n(full);
     setSkeleton(false);
-    setProgress(100, '解析完成 ✓（中文＋英文）');
-    setTimeout(() => setProgress(0, ''), 2000);
+    if (absorbed < 0) {
+      // 整份 JSON 不合法（多半是串流被截斷）：欄位只有 tryFill 逐字抓到的部分。
+      // langData 裡還是上一篇的英文等資料，必須清掉，否則中文卡的英文對照會混進上一篇。
+      resetToFilledFields();
+      setProgress(0, '');
+      showStatus('解析結果不完整：新版欄位與英文對照解析失敗，全文版只能用經典版，請檢查欄位或重新解析', 'err');
+    } else {
+      const magNote = langData.zh && langData.zh.magazine ? '' : '；新版欄位缺漏，全文版只能用經典版';
+      setProgress(100, `解析完成 ✓（中文＋英文${magNote}）`);
+      setTimeout(() => setProgress(0, ''), magNote ? 6000 : 2000);
+    }
     updateTranslateBtn();
   } catch (e) {
     setSkeleton(false);
     setProgress(0, '');
+    // 串流中途斷掉：欄位已被這一篇部分覆寫，langData 的英文等資料卻還是上一篇，一樣要清掉
+    if (gotDelta) resetToFilledFields();
     showStatus('解析失敗：' + e.message, 'err');
     console.error(e);
   } finally {
@@ -1518,20 +1578,72 @@ function getData(lang) {
     date:      document.getElementById('f_date').value.trim(),
     url:       document.getElementById('f_url').value.trim(),
     hasPhoto:  images.length > 0,
+    magazine:  d.magazine || null,
   };
 }
 
 /* ── JPEG: generate both ── */
-async function generateJpeg() {
+async function generateJpeg(opts) {
   showStatus('排版中…', 'info');
   const d   = getData();
   const tag = LANG_META[d.lang].label;
-  await CardRenderer.loadFonts(CardRenderer.allText(d), d.lang);
   const base = cardFileBase(d);
-  _exportSummaryJpeg(await CardRenderer.renderSummary(d, images), `${base}_${tag}_摘要.jpg`);
-  _exportFullJpeg(await CardRenderer.renderFull(d, images),       `${base}_${tag}_全文.jpg`);
-  _showPreviewReady();
-  showStatus(`${tag}字卡已產生 ✓`, 'ok');
+  // 摘要卡與全文卡必須是同一份 d、同一次產生：兩張都畫好才一起換上，
+  // 任何一張失敗就兩張都不換，避免送出「新摘要＋舊全文」。
+  let summary, full;
+  try {
+    await CardRenderer.loadFonts(CardRenderer.allText(d), d.lang);
+    summary = await CardRenderer.renderSummary(d, images);
+    full    = await renderFullCard(d);
+  } catch (e) {
+    showStatus('字卡產生失敗：' + e.message, 'err');
+    console.error(e);
+    return;
+  }
+  _exportSummaryJpeg(summary,     `${base}_${tag}_摘要.jpg`);
+  _exportFullJpeg(full.canvas,    `${base}_${tag}_全文.jpg`);
+  _showPreviewReady(opts && opts.noScroll);
+  if (full.fallback) showStatus(`${tag}字卡已產生 ✓（${full.fallback}）`, 'info');
+  else showStatus(`${tag}字卡已產生 ✓`, 'ok');
+}
+
+/* ── 全文版樣式：經典（現行，預設）｜新版雜誌風 ── */
+const FULL_STYLE_KEY = 'academic_share_full_style';
+let fullStyle = 'classic';
+try { if (localStorage.getItem(FULL_STYLE_KEY) === 'magazine') fullStyle = 'magazine'; } catch {}
+
+function renderFullStyleToggle() {
+  document.querySelectorAll('#fullStyleToggle .lang-tab').forEach(b =>
+    b.classList.toggle('active', b.dataset.style === fullStyle));
+}
+
+/* 依目前選的樣式畫全文版。新版只有中文卡、且要有 Step 1 產出的雜誌欄位；
+   不符合就退回經典版，fallback 帶回一句說明（不畫半殘的卡）。 */
+async function renderFullCard(d) {
+  if (fullStyle === 'magazine') {
+    if (CardRenderer.canMagazine && CardRenderer.canMagazine(d)) {
+      try {
+        return { canvas: await CardRenderer.renderMagazine(d, images), fallback: '' };
+      } catch (e) {
+        console.error(e);
+        return { canvas: await CardRenderer.renderFull(d, images),
+                 fallback: `新版排版失敗（${e.message}），全文版已改用經典樣式` };
+      }
+    }
+    const why = d.lang !== 'zh' ? '新版全文卡目前只有中文' : '這篇沒有新版所需的資料，請重新解析';
+    return { canvas: await CardRenderer.renderFull(d, images), fallback: `${why}，全文版已改用經典樣式` };
+  }
+  return { canvas: await CardRenderer.renderFull(d, images), fallback: '' };
+}
+
+async function setFullStyle(style) {
+  if (style === fullStyle) return;
+  fullStyle = style;
+  try { localStorage.setItem(FULL_STYLE_KEY, style); } catch {}
+  renderFullStyleToggle();
+  if (!document.getElementById('previewSection').classList.contains('show')) return;
+  // 兩張一起重畫（不只全文版），確保摘要卡與全文卡永遠來自同一份欄位內容
+  await generateJpeg({ noScroll: true });
 }
 
 /* 檔名主幹（階段 3 會改成日期＋類型前置，只需改這一處） */
@@ -1568,12 +1680,12 @@ function _exportFullJpeg(canvas, filename) {
   document.getElementById('dlLinkFull').download = filename;
 }
 
-function _showPreviewReady() {
+function _showPreviewReady(noScroll) {
   document.getElementById('previewSection').classList.add('show');
   document.getElementById('sendLineBtn').disabled = false;
   document.getElementById('downloadPdfBtn').disabled = false;
   showStatus('兩張字卡均已產生 ✓', 'ok');
-  document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
+  if (!noScroll) document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
 }
 
 /* ── Download PDF（把兩張字卡 JPEG 直接嵌入 PDF，無外部依賴、離線可用）── */
@@ -1658,7 +1770,7 @@ async function downloadPdf() {
       showStatus(`產生 PDF 中…（${i + 1}/${langs.length} ${LANG_META[c].label}）`, 'info');
       await CardRenderer.loadFonts(CardRenderer.allText(dl), c);
       pages.push((await CardRenderer.renderSummary(dl, images)).toDataURL('image/jpeg', 0.92));
-      pages.push((await CardRenderer.renderFull(dl, images)).toDataURL('image/jpeg', 0.92));
+      pages.push((await renderFullCard(dl)).canvas.toDataURL('image/jpeg', 0.92));
     }
     const blob = _buildPdfFromJpegs(pages.length ? pages : [jpegDataUrlSummary, jpegDataUrlFull]);
     const d    = getData();
@@ -1787,7 +1899,7 @@ function clearAll() {
   renderThumbs();
   ['f_titleZh','f_titleOrig','f_source','f_date','f_abstract','f_url','f_keyPoints','f_editorial']
     .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-  langData = {}; currentLang = 'zh'; lastSource = { text: '', imgs: [] }; renderLangTabs(); updateTranslateBtn();
+  langData = {}; currentLang = 'zh'; lastSource = { text: '', imgs: [] }; newArticle(); renderLangTabs(); updateTranslateBtn();
   const lbl0 = document.getElementById('lbl_title'); if (lbl0) lbl0.textContent = '中文標題';
   jpegDataUrlSummary = null; jpegDataUrlFull = null;
   document.getElementById('previewSection').classList.remove('show');
@@ -1804,8 +1916,17 @@ const HISTORY_KEY = 'academic_share_history';
 function saveHistory(data, imageUrl) {
   const all = loadAllHistory();
   all.unshift({ id: Date.now(), sharedAt: new Date().toISOString(), data, imageUrl });
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(all.slice(0, 100)));
-  updateHistoryBadge();
+  // 存不下（容量滿、隱私模式）不能往外拋：呼叫端是 LINE 已送出之後，拋錯會被誤報成「傳送失敗」。
+  // 先刪最舊的紀錄重試一次，還不行就放棄這筆紀錄。
+  let list = all.slice(0, 100);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); break; }
+    catch (e) {
+      if (attempt === 0 && list.length > 1) list = list.slice(0, Math.max(1, Math.floor(list.length / 2)));
+      else { console.warn('歷史紀錄存檔失敗，已略過：', e); break; }
+    }
+  }
+  try { updateHistoryBadge(); } catch {}
 }
 
 function loadAllHistory() {
@@ -1859,6 +1980,9 @@ function historyEdit(id) {
     document.getElementById('f_keyPoints').value = (data.keyPoints || []).join('\n');
   if (document.getElementById('f_editorial') && data.editorial)
     document.getElementById('f_editorial').value = data.editorial || '';
+  // 新版全文卡的欄位：有就帶回，沒有（舊紀錄）就清掉，免得沿用上一篇的
+  newArticle();
+  setMagazine(data.magazine);
   document.getElementById('analyzeBtn').disabled = imagesBlocked();
   document.getElementById('analyzeBtnText').textContent = '重新解析';
   switchTab('share');
@@ -1900,6 +2024,7 @@ function switchTab(name) {
 }
 
 // Init
+renderFullStyleToggle();
 renderLangPicker();
 renderLangTabs();
 updateTranslateBtn();

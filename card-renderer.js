@@ -8,9 +8,11 @@
      CardRenderer.loadFonts(titleText)        → Promise
      CardRenderer.renderFull(d, imgs)         → Promise<canvas>
      CardRenderer.renderSummary(d, imgs)      → Promise<canvas>
+     CardRenderer.renderMagazine(d, imgs)     → Promise<canvas>  全文版・雜誌風（僅中文）
+     CardRenderer.canMagazine(d)              → boolean          有沒有資料可畫雜誌風
 
    d    = { titleZh, titleOrig, source, date, abstract, editorial,
-            keyPoints: [], url }
+            keyPoints: [], url, magazine? }
    imgs = [ { file: File } ]   張數不限，每列 2 張往下排，可省略
    ══════════════════════════════════════════════════════════════════════ */
 (function (global) {
@@ -580,10 +582,485 @@ async function renderSummary(d, imgs) {
   return canvas;
 }
 
+/* ════════════════════════════════════════════════════════════════════
+   全文版・雜誌風（僅中文卡）
+   ──────────────────────────────────────────────────────────────────
+   720 CSS px 設計、2 倍輸出 1440 寬，版面對齊 HTML 樣稿 card.html。
+   d.magazine = { tags:[], stats:[{value,label}], sections:[{heading,body}],
+                  why:'', terms:[{en,zh}] }   ← Step 1 解析時一起產出
+   刻意不套用 renderFull 的 ctx.filter（contrast）：配色要與樣稿一致，
+   而且 iOS Safari 不支援 ctx.filter，套了反而兩邊輸出不同。
+   ════════════════════════════════════════════════════════════════════ */
+const MG = {
+  navy: '#1C2432', gold: '#B6935A', ivory: '#FAF7F2', ink: '#2A2F38',
+  muted: '#7A7468', line: '#E6DCCB', whyBg: '#F2EBDD',
+  meta: '#A9A496', tag: '#E9E2D4', lead: '#F4EEE3',
+  tagBorder: 'rgba(182,147,90,0.6)', mark: 'rgba(182,147,90,0.28)',
+};
+const MG_W = 720, MG_PX = 40, MG_INNER = MG_W - MG_PX * 2;
+const MG_BAR_X = 46;                 // 頁首／頁尾：6px 金條 + 40px 內距
+// 手機 canvas 面積上限：iOS Safari 約 4096×4096（16.7M 像素），超過會畫出空白圖且不拋錯。
+// 1440 寬時約 5800 CSS px 高就會碰到；超過時整張等比降解析度，而不是截斷內容。
+const MG_MAX_PIXELS = 16777216;
+// Noto Sans TC / Serif TC 的 ascent、ascent+descent（em），用來模擬 CSS 行盒內的基線位置
+const MG_ASC = 1.16, MG_NL = 1.448;
+// 避頭：這些字不放行首（前一字一起帶到下一行）；避尾：這些字不留行尾（帶到下一行）
+const MG_NO_START = new Set([...'，。、；：！？）」』》〉】〕,.;:!?)]}%…・']);
+const MG_NO_END   = new Set([...'（「『《〈【〔([{']);
+// 標題斷行偏好的斷點
+const MG_BREAK_OK = new Set([...'，。、；：！？）」』》,;:!?']);
+const MG_LABEL = {
+  lead: '一句話重點', why: '為什麼值得關注', terms: 'KEY TERMS 關鍵詞對照',
+  srcPre: '資料來源：', srcNote: '原文連結見下方訊息',
+};
+
+/* AI 回來的欄位不一定乾淨：統一轉字串、去空、截上限。沒有任何段落就視為沒有雜誌版資料。 */
+function normalizeMagazine(m) {
+  if (!m || typeof m !== 'object') return null;
+  const s   = v => (typeof v === 'string' ? v.trim() : (typeof v === 'number' ? String(v) : ''));
+  const arr = v => (Array.isArray(v) ? v : []);
+  const out = {
+    tags:     arr(m.tags).map(s).filter(Boolean).slice(0, 3),
+    stats:    arr(m.stats).map(x => ({ value: s(x && x.value), label: s(x && x.label) }))
+                .filter(x => x.value).slice(0, 3),
+    sections: arr(m.sections).map(x => ({ heading: s(x && x.heading), body: s(x && x.body) }))
+                .filter(x => x.body).slice(0, 3),
+    why:      s(m.why),
+    terms:    arr(m.terms).map(x => ({ en: s(x && x.en), zh: s(x && x.zh) }))
+                .filter(x => x.en && x.zh).slice(0, 4),
+  };
+  return out.sections.length ? out : null;
+}
+
+function canMagazine(d) {
+  return !!(d && (d.lang || 'zh') === 'zh' && normalizeMagazine(d.magazine));
+}
+
+const stripMd = t => (t || '').replace(/\*\*/g, '');
+
+/* "**…**" → [{ t, b }]；沒有配對的 ** 直接丟掉，不畫出星號 */
+function parseBold(text) {
+  const runs = [], re = /\*\*(.+?)\*\*/g;
+  let last = 0, m;
+  text = text || '';
+  while ((m = re.exec(text))) {
+    if (m.index > last) runs.push({ t: text.slice(last, m.index), b: false });
+    runs.push({ t: m[1], b: true });
+    last = re.lastIndex;
+  }
+  if (last < text.length) runs.push({ t: text.slice(last), b: false });
+  return runs.map(r => ({ t: r.t.replace(/\*\*/g, ''), b: r.b })).filter(r => r.t);
+}
+
+/* 切成可斷行的最小單位（英文單字整個一塊；比整行還寬的才逐字拆），各自量好寬度 */
+function mgUnits(ctx, runs, maxW, fN, fB) {
+  const units = [];
+  for (const r of runs) {
+    ctx.font = r.b ? fB : fN;
+    const g = graphemes(r.t);
+    let i = 0;
+    while (i < g.length) {
+      if (/^[A-Za-z0-9]$/.test(g[i])) {
+        let w = '';
+        while (i < g.length && /^[A-Za-z0-9\-_'.’]$/.test(g[i])) w += g[i++];
+        const ww = ctx.measureText(w).width;
+        if (ww <= maxW) { units.push({ s: w, b: r.b, w: ww }); continue; }
+        for (const ch of graphemes(w)) units.push({ s: ch, b: r.b, w: ctx.measureText(ch).width });
+      } else {
+        const ch = g[i++];
+        units.push({ s: ch, b: r.b, w: ctx.measureText(ch).width });
+      }
+    }
+  }
+  return units;
+}
+
+function mgBreak(units, maxW) {
+  const lines = [];
+  let cur = [];
+  const sumW = a => a.reduce((n, u) => n + u.w, 0);
+  const flush = () => {
+    while (cur.length && cur[cur.length - 1].s === ' ') cur.pop();
+    if (cur.length) lines.push({ units: cur, w: sumW(cur) });
+  };
+  for (const u of units) {
+    if (!cur.length && u.s === ' ') continue;
+    if (cur.length && sumW(cur) + u.w > maxW) {
+      const carry = [];
+      // 避頭字不能落在行首：把前一個字一起帶下去（不懸在邊界外，右緣才齊）
+      if (MG_NO_START.has(u.s)) {
+        while (cur.length > 1 && (!carry.length || MG_NO_START.has(carry[0].s))) carry.unshift(cur.pop());
+      }
+      while (cur.length > 1 && MG_NO_END.has(cur[cur.length - 1].s)) carry.unshift(cur.pop());
+      flush();
+      cur = carry;
+      if (u.s === ' ') continue;
+    }
+    cur.push(u);
+  }
+  flush();
+  return lines;
+}
+
+/* 標題平衡斷行：行數不變的前提下，優先斷在標點、其次讓各行等長，
+   且最後一行至少是最長行的 45%（避免只剩一兩個字）。 */
+function mgBalance(units, maxW) {
+  const base = mgBreak(units, maxW);
+  const n = base.length;
+  if (n < 2) return base;
+  const seen = new Set();
+  let best = null, bestKey = null;
+  const less = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+  for (let w = maxW; w >= maxW * 0.4; w -= 2) {
+    const ls = mgBreak(units, w);
+    if (ls.length > n) break;
+    if (ls.length < n) continue;
+    const sig = ls.map(l => l.units.length).join(',');
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    const widths = ls.map(l => l.w), top = Math.max(...widths);
+    const shapeOk = ls.every((l, i) => l.w >= top * (i === n - 1 ? 0.45 : 0.75));
+    const punct = ls.slice(0, -1).filter(l => MG_BREAK_OK.has(l.units[l.units.length - 1].s)).length;
+    const key = [shapeOk ? 0 : 1, -punct, top - Math.min(...widths)];
+    if (!best || less(key, bestKey)) { best = ls; bestKey = key; }
+  }
+  return best || base;
+}
+
+/* 畫一行混排文字；粗體段加金色底線標記（對應樣稿 strong 的 62% 漸層底色） */
+function mgDrawLine(ctx, line, x, y, o) {
+  const us = line.units;
+  let cx = x, i = 0;
+  while (i < us.length) {
+    const b = us[i].b;
+    let s = '', w = 0;
+    while (i < us.length && us[i].b === b) { s += us[i].s; w += us[i].w; i++; }
+    if (b && o.mark) {
+      const h = o.size * MG_NL * 0.38;
+      ctx.fillStyle = o.mark;
+      ctx.fillRect(cx, y + o.size * (MG_NL - MG_ASC) - h, w, h);
+    }
+    ctx.font = b ? o.fB : o.fN;
+    ctx.fillStyle = b ? (o.cB || o.cN) : o.cN;
+    ctx.fillText(s, cx, y);
+    cx += w;
+  }
+}
+
+/* CSS 行盒（高 L、字級 s）的頂端 → 基線 */
+const mgBase = (top, L, s) => top + (L - MG_NL * s) / 2 + MG_ASC * s;
+
+function mgEllipsize(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  const g = graphemes(text);
+  while (g.length && ctx.measureText(g.join('') + '…').width > maxW) g.pop();
+  return g.join('') + '…';
+}
+
+function mgSpacing(ctx, px) { if ('letterSpacing' in ctx) ctx.letterSpacing = px + 'px'; }
+
+function mgRoundRect(ctx, x, y, w, h, r) {
+  const [tl, tr, br, bl] = Array.isArray(r) ? r : [r, r, r, r];
+  ctx.beginPath();
+  ctx.moveTo(x + tl, y);
+  ctx.lineTo(x + w - tr, y); ctx.arcTo(x + w, y, x + w, y + tr, tr);
+  ctx.lineTo(x + w, y + h - br); ctx.arcTo(x + w, y + h, x + w - br, y + h, br);
+  ctx.lineTo(x + bl, y + h); ctx.arcTo(x, y + h, x, y + h - bl, bl);
+  ctx.lineTo(x, y + tl); ctx.arcTo(x, y, x + tl, y, tl);
+  ctx.closePath();
+}
+
+async function renderMagazine(d, imgs) {
+  imgs = imgs || [];
+  const m = normalizeMagazine(d.magazine);
+  if (!m) throw new Error('沒有雜誌版資料');
+  const Z = CHROME.zh;
+
+  const title     = stripMd(d.titleZh).trim() || Z.noTitle;
+  const enRaw     = (d.titleOrig || (d.en && d.en.title) || '').trim();
+  const enTitle   = enRaw && enRaw !== title ? enRaw : '';
+  const editorial = stripMd(d.editorial).trim();
+  const source    = (d.source || '').trim() || Z.srcFallback;
+
+  // 閱讀時間：卡上中文字數 / 400，無條件進位、最少 1 分鐘
+  const zhText = [title, editorial, m.why,
+                  ...m.stats.map(s => s.label),
+                  ...m.sections.flatMap(s => [s.heading, s.body])].join('');
+  const readMin = Math.max(1, Math.ceil((zhText.match(/\p{Script=Han}/gu) || []).length / 400));
+  const metaLines = [d.date ? Z.date + d.date : '', `閱讀約 ${readMin} 分鐘`].filter(Boolean);
+
+  await loadCanvasFonts([title, enTitle, editorial, source, d.date, metaLines.join(''), Z.brand,
+                         ...m.tags, ...m.stats.flatMap(s => [s.value, s.label]),
+                         ...m.sections.flatMap(s => [s.heading, s.body]), m.why,
+                         ...m.terms.flatMap(t => [t.en, t.zh]),
+                         Object.values(MG_LABEL).join(''), '0123456789'].filter(Boolean).join(''), 'zh');
+
+  const F = {
+    brand: fs(700, 17, false),   tag:   fs(400, 11.5, false), meta: fs(400, 12.5, false),
+    h1:    fs(700, 34, true),    en:    'italic ' + fs(400, 13, false),
+    lbl:   fs(700, 12, false),   lead:  fs(700, 20, true),
+    statV: s => fs(700, s, true), statL: fs(400, 12.5, false),
+    num:   fs(700, 15, true),    secH:  fs(700, 17, false),
+    body:  fs(400, 16, false),   bodyB: fs(700, 16, false),
+    why:   fs(400, 15.5, false), whyB:  fs(700, 15.5, false),
+    tEn:   fs(400, 13.5, false), tZh:   fs(400, 12.5, false),
+    srcB:  fs(500, 13, false),   srcN:  fs(400, 12, false),
+    sig:   fs(700, 15, true),
+  };
+
+  // ── 1. 量測：邊算 y 邊把繪圖動作排進 ops，最後才依總高建 canvas ──
+  const tmp = document.createElement('canvas');
+  tmp.width = MG_W; tmp.height = 10;
+  const mc = tmp.getContext('2d');
+  const lines = (text, maxW, fN, fB) => mgBreak(mgUnits(mc, parseBold(text), maxW, fN, fB || fN), maxW);
+  const ops = [];
+  let y = 0;
+
+  // 頁首
+  const brandH = 17 * MG_NL, tagH = 11.5 * MG_NL + 6, metaLH = 12.5 * 1.6;
+  const leftH  = brandH + (m.tags.length ? 6 + tagH : 0);
+  const metaH  = metaLines.length * metaLH;
+  const HDR    = 44 + Math.max(leftH, metaH);
+  mc.font = F.meta;
+  const metaW  = Math.max(...metaLines.map(t => mc.measureText(t).width));
+  const leftMaxW = MG_W - MG_PX - metaW - 24 - MG_BAR_X;
+  ops.push(ctx => {
+    ctx.fillStyle = MG.navy; ctx.fillRect(0, 0, MG_W, HDR);
+    ctx.fillStyle = MG.gold; ctx.fillRect(0, 0, 6, HDR);
+    const top = (HDR - leftH) / 2;
+    ctx.font = F.brand; ctx.fillStyle = MG.gold; mgSpacing(ctx, 17 * 0.06);
+    ctx.fillText(mgEllipsize(ctx, source.toUpperCase(), leftMaxW), MG_BAR_X, mgBase(top, brandH, 17));
+    mgSpacing(ctx, 0);
+    let tx = MG_BAR_X;
+    const ty = top + brandH + 6;
+    ctx.font = F.tag;
+    for (const t of m.tags) {
+      const w = ctx.measureText(t).width + 22;
+      if (tx + w > MG_BAR_X + leftMaxW) break;
+      mgRoundRect(ctx, tx + 0.5, ty + 0.5, w - 1, tagH - 1, (tagH - 1) / 2);
+      ctx.strokeStyle = MG.tagBorder; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = MG.tag;
+      ctx.fillText(t, tx + 11, mgBase(ty + 3, 11.5 * MG_NL, 11.5));
+      tx += w + 8;
+    }
+    ctx.font = F.meta; ctx.fillStyle = MG.meta; ctx.textAlign = 'right';
+    const mt = (HDR - metaH) / 2;
+    metaLines.forEach((t, i) => ctx.fillText(t, MG_W - MG_PX, mgBase(mt + i * metaLH, metaLH, 12.5)));
+    ctx.textAlign = 'left';
+  });
+  y = HDR + 34;
+
+  // 標題（平衡斷行）＋英文原標題
+  const H1_LH = 34 * 1.38;
+  const titleLines = mgBalance(mgUnits(mc, [{ t: title, b: false }], MG_INNER, F.h1, F.h1), MG_INNER);
+  {
+    const y0 = y;
+    ops.push(ctx => titleLines.forEach((l, i) =>
+      mgDrawLine(ctx, l, MG_PX, mgBase(y0 + i * H1_LH, H1_LH, 34), { fN: F.h1, cN: MG.navy, size: 34 })));
+    y += titleLines.length * H1_LH;
+  }
+  if (enTitle) {
+    const EN_LH = 13 * MG_NL;
+    const enLines = lines(enTitle, MG_INNER, F.en);
+    const y0 = y + 10;
+    ops.push(ctx => enLines.forEach((l, i) =>
+      mgDrawLine(ctx, l, MG_PX, mgBase(y0 + i * EN_LH, EN_LH, 13), { fN: F.en, cN: MG.muted, size: 13 })));
+    y = y0 + enLines.length * EN_LH;
+  }
+
+  // 主圖：第一張附圖滿版、cover 裁切
+  if (imgs.length > 0) {
+    const HERO_H = 380, y0 = y + 24;
+    const bmp = await createImageBitmap(imgs[0].file);
+    ops.push(ctx => {
+      const sc = Math.max(MG_W / bmp.width, HERO_H / bmp.height);
+      const sw = MG_W / sc, sh = HERO_H / sc;
+      ctx.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, y0, MG_W, HERO_H);
+      bmp.close();
+    });
+    y = y0 + HERO_H;
+  }
+
+  // 一句話重點
+  if (editorial) {
+    const LBL_H = 12 * MG_NL, LH = 20 * 1.6;
+    const edLines = lines(editorial, MG_INNER - 48, F.lead);
+    const y0 = y + 28, boxH = 20 + LBL_H + 8 + edLines.length * LH + 20;
+    ops.push(ctx => {
+      mgRoundRect(ctx, MG_PX, y0, MG_INNER, boxH, 6); ctx.fillStyle = MG.navy; ctx.fill();
+      ctx.font = F.lbl; ctx.fillStyle = MG.gold; mgSpacing(ctx, 12 * 0.15);
+      ctx.fillText(MG_LABEL.lead, MG_PX + 24, mgBase(y0 + 20, LBL_H, 12));
+      mgSpacing(ctx, 0);
+      edLines.forEach((l, i) => mgDrawLine(ctx, l, MG_PX + 24,
+        mgBase(y0 + 20 + LBL_H + 8 + i * LH, LH, 20), { fN: F.lead, cN: MG.lead, size: 20 }));
+    });
+    y = y0 + boxH;
+  }
+
+  // 數據格（0–3 格，等寬）
+  if (m.stats.length) {
+    const n = m.stats.length, cellW = MG_INNER / n, VAL_LH = 28 * 1.2, LBL_LH = 12.5 * MG_NL;
+    const cells = m.stats.map(s => {
+      let vs = 28;
+      mc.font = F.statV(vs);
+      while (vs > 16 && mc.measureText(s.value).width > cellW - 12) { vs -= 2; mc.font = F.statV(vs); }
+      return { value: s.value, vs, lbl: s.label ? lines(s.label, cellW - 12, F.statL) : [] };
+    });
+    const rowH = 32 + VAL_LH + Math.max(...cells.map(c => c.lbl.length)) * LBL_LH;
+    const y0 = y + 22;
+    ops.push(ctx => {
+      ctx.fillStyle = MG.line;
+      ctx.fillRect(MG_PX, y0, MG_INNER, 1);
+      ctx.fillRect(MG_PX, y0 + 1 + rowH, MG_INNER, 1);
+      for (let i = 1; i < n; i++) ctx.fillRect(MG_PX + cellW * i, y0 + 1, 1, rowH);
+      ctx.textAlign = 'center';
+      cells.forEach((c, i) => {
+        const cx = MG_PX + cellW * i + cellW / 2;
+        ctx.font = F.statV(c.vs); ctx.fillStyle = MG.gold;
+        ctx.fillText(c.value, cx, mgBase(y0 + 1 + 16, VAL_LH, c.vs));
+        ctx.font = F.statL; ctx.fillStyle = MG.muted;
+        c.lbl.forEach((l, j) => ctx.fillText(l.units.map(u => u.s).join(''), cx,
+          mgBase(y0 + 1 + 16 + VAL_LH + j * LBL_LH, LBL_LH, 12.5)));
+      });
+      ctx.textAlign = 'left';
+    });
+    y = y0 + rowH + 2;
+  }
+
+  // 編號段落
+  m.sections.forEach((sec, idx) => {
+    const ROW_H = 26, LH = 16 * 1.85, BX = MG_PX + 36;
+    const head = stripMd(sec.heading);
+    const body = lines(sec.body, MG_INNER - 36, F.body, F.bodyB);
+    const y0 = y + 26;
+    ops.push(ctx => {
+      ctx.strokeStyle = MG.gold; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(MG_PX + 13, y0 + 13, 12.25, 0, Math.PI * 2); ctx.stroke();
+      ctx.font = F.num; ctx.fillStyle = MG.gold; ctx.textAlign = 'center';
+      ctx.fillText(String(idx + 1), MG_PX + 13, y0 + 13 + 15 * 0.36);
+      ctx.textAlign = 'left';
+      if (head) {
+        ctx.font = F.secH; ctx.fillStyle = MG.navy;
+        ctx.fillText(mgEllipsize(ctx, head, MG_INNER - 36), BX, mgBase(y0, ROW_H, 17));
+      }
+      body.forEach((l, i) => mgDrawLine(ctx, l, BX, mgBase(y0 + ROW_H + 8 + i * LH, LH, 16),
+        { fN: F.body, fB: F.bodyB, cN: MG.ink, cB: MG.navy, mark: MG.mark, size: 16 }));
+    });
+    y = y0 + ROW_H + 8 + body.length * LH;
+  });
+
+  // 為什麼值得關注
+  if (m.why) {
+    const LBL_H = 12 * MG_NL, LH = 15.5 * 1.75;
+    const wl = lines(m.why, MG_INNER - 44, F.why, F.whyB);
+    const y0 = y + 28, boxH = 16 + LBL_H + 4 + wl.length * LH + 16;
+    ops.push(ctx => {
+      mgRoundRect(ctx, MG_PX, y0, MG_INNER, boxH, [0, 6, 6, 0]); ctx.fillStyle = MG.whyBg; ctx.fill();
+      ctx.fillStyle = MG.gold; ctx.fillRect(MG_PX, y0, 4, boxH);
+      ctx.font = F.lbl; mgSpacing(ctx, 12 * 0.12);
+      ctx.fillText(MG_LABEL.why, MG_PX + 24, mgBase(y0 + 16, LBL_H, 12));
+      mgSpacing(ctx, 0);
+      wl.forEach((l, i) => mgDrawLine(ctx, l, MG_PX + 24, mgBase(y0 + 16 + LBL_H + 4 + i * LH, LH, 15.5),
+        { fN: F.why, fB: F.whyB, cN: MG.ink, cB: MG.navy, size: 15.5 }));
+    });
+    y = y0 + boxH;
+  }
+
+  // KEY TERMS 兩欄對照
+  if (m.terms.length) {
+    const LBL_H = 12 * MG_NL, EN_LH = 13.5 * MG_NL, COL_W = (MG_INNER - 20) / 2;
+    const items = m.terms.map(t => {
+      mc.font = F.tZh;
+      const zh = mgEllipsize(mc, t.zh, COL_W * 0.5);
+      const zhW = mc.measureText(zh).width;
+      const en = lines(t.en, COL_W - zhW - 12, F.tEn);
+      return { zh, en, h: en.length * EN_LH + 6 + 1 };
+    });
+    const rows = [];
+    for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+    const rowHs = rows.map(r => Math.max(...r.map(it => it.h)));
+    const y0 = y + 26, gridTop = y0 + 1 + 18 + LBL_H + 10;
+    ops.push(ctx => {
+      ctx.strokeStyle = MG.line; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(MG_PX, y0 + 0.5); ctx.lineTo(MG_PX + MG_INNER, y0 + 0.5); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = F.lbl; ctx.fillStyle = MG.muted; mgSpacing(ctx, 12 * 0.12);
+      ctx.fillText(MG_LABEL.terms, MG_PX, mgBase(y0 + 1 + 18, LBL_H, 12));
+      mgSpacing(ctx, 0);
+      let ry = gridTop;
+      rows.forEach((r, ri) => {
+        r.forEach((it, ci) => {
+          const x = MG_PX + ci * (COL_W + 20);
+          const bl0 = mgBase(ry, EN_LH, 13.5);
+          it.en.forEach((l, j) => mgDrawLine(ctx, l, x, bl0 + j * EN_LH, { fN: F.tEn, cN: MG.ink, size: 13.5 }));
+          ctx.font = F.tZh; ctx.fillStyle = MG.muted; ctx.textAlign = 'right';
+          ctx.fillText(it.zh, x + COL_W, bl0);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = MG.line;
+          ctx.fillRect(x, ry + rowHs[ri] - 1, COL_W, 1);
+        });
+        ry += rowHs[ri] + 8;
+      });
+    });
+    y = gridTop + rowHs.reduce((a, b) => a + b, 0) + (rows.length - 1) * 8;
+  }
+
+  // 第 2 張以後的附圖：每列 2 張
+  if (imgs.length > 1) {
+    const { items, totalH } = await layoutPhotos(imgs.slice(1), MG_INNER, 12, 420);
+    const y0 = y + 26;
+    ops.push(ctx => {
+      for (const { bmp, w, h, dx, dy } of items) {
+        ctx.drawImage(bmp, MG_PX + dx, y0 + dy, w, h);
+        bmp.close();
+      }
+    });
+    y = y0 + totalH;
+  }
+
+  // 頁尾
+  const SRC_LH = 13 * 1.6, NOTE_LH = 12 * 1.6, SIG_LH = 15 * 1.6;
+  const LOGO_MW = 112, LOGO_MH = LOGO_MW / 7.113;
+  const FTR = 40 + Math.max(SRC_LH + NOTE_LH, SIG_LH + 20);
+  const fy = y + 34;
+  const H = Math.ceil(fy + FTR);
+  ops.push(ctx => {
+    ctx.fillStyle = MG.navy; ctx.fillRect(0, fy, MG_W, H - fy);
+    ctx.fillStyle = MG.gold; ctx.fillRect(0, fy, 6, H - fy);
+    ctx.font = F.sig;
+    const sigW = Math.max(ctx.measureText(Z.brand).width, LOGO_MW);
+    const srcMaxW = MG_W - MG_PX - sigW - 24 - MG_BAR_X;
+    const lt = fy + (FTR - SRC_LH - NOTE_LH) / 2;
+    ctx.font = F.srcB; ctx.fillStyle = MG.tag;
+    ctx.fillText(mgEllipsize(ctx, MG_LABEL.srcPre + source, srcMaxW), MG_BAR_X, mgBase(lt, SRC_LH, 13));
+    ctx.font = F.srcN; ctx.fillStyle = MG.meta;
+    ctx.fillText(MG_LABEL.srcNote, MG_BAR_X, mgBase(lt + SRC_LH, NOTE_LH, 12));
+    const rt = fy + (FTR - SIG_LH - 20) / 2;
+    ctx.font = F.sig; ctx.fillStyle = MG.lead; ctx.textAlign = 'right';
+    ctx.fillText(Z.brand, MG_W - MG_PX, mgBase(rt, SIG_LH, 15));
+    ctx.textAlign = 'left';
+    ctx.drawImage(LOGO_IMG, MG_W - MG_PX - LOGO_MW, rt + SIG_LH + (20 - LOGO_MH) / 2, LOGO_MW, LOGO_MH);
+  });
+
+  // ── 2. 繪製 ──
+  const SCALE = Math.min(2, Math.sqrt(MG_MAX_PIXELS / (MG_W * H)));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.floor(MG_W * SCALE); canvas.height = Math.floor(H * SCALE);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(SCALE, SCALE);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = MG.ivory; ctx.fillRect(0, 0, MG_W, H);
+  for (const op of ops) op(ctx);
+  return canvas;
+}
+
 global.CardRenderer = {
-  loadFonts:     loadCanvasFonts,
-  renderFull:    renderFull,
-  renderSummary: renderSummary,
+  loadFonts:      loadCanvasFonts,
+  renderFull:     renderFull,
+  renderSummary:  renderSummary,
+  renderMagazine: renderMagazine,
+  canMagazine:    canMagazine,
+  normalizeMagazine: normalizeMagazine,
   allText:       allTextOf,
   wrap:          wrap,
   font:          font,
