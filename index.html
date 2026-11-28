@@ -1387,7 +1387,8 @@ const FIDELITY_RULES =
 3. 圖解摘要（graphical abstract）、示意圖或作者提出的模型，只能寫成「作者提出的模型推測…」，而且不可放進一句話重點（editorial）與重點條列（keyPoints）；正文沒寫、只出現在圖中的機制不可當成研究結論。
 4. 數字的說明必須照原文的名詞，例如 40 provenances＝40 個「種源」、120 sites＝120 個「採樣點」，不可改成「種子數」「樣本數」等別的量。
 5. 不可加入原文沒有的應用、意義、推論或比喻（例如「為產業應用開闢新方向」「關鍵開關」「可望用於治療」）；原文有寫的意義才可以寫，而且強度照原文。
-6. 專業術語用該領域的標準譯名，不可換成相近但不同的概念（例：incidence＝發生率，不是盛行率 prevalence；emergence＝出土／出苗，不是發芽 germination）；部位、構造等名詞沒把握時，在譯名後括號附英文原文。`;
+6. 專業術語用該領域的標準譯名，不可換成相近但不同的概念（例：incidence＝發生率，不是盛行率 prevalence；emergence＝出土／出苗，不是發芽 germination）；部位、構造等名詞沒把握時，在譯名後括號附英文原文。
+7. 物種、基因、藥名：中文俗名沒有把握就直接照原文學名或原名寫，不可猜一個相近的中文名（例：Quercus variabilis＝栓皮櫟，不是麻櫟 Quercus acutissima）。物種第一次出現寫成「中文名（學名）」，學名一字不改照抄原文；不要加 * 或 _ 等斜體標記（字卡無法顯示斜體）。`;
 
 function buildPrompt() {
   const content = [];
@@ -1551,6 +1552,7 @@ const CHECK_PROMPT =
 - stat_label：數字的說明改成別的量（例：原文 40 provenances 是「種源」，寫成「種子數」）。
 - omission：漏掉會改變意思的限定詞（部位、物種、條件，例：in the liver＝在肝臟）。
 - term：專業術語的中文譯名不是該領域的標準譯名，或換成相近但不同的概念（例：incidence 發生率寫成盛行率、emergence 出苗寫成發芽或萌發）。字卡裡每個專業術語（部位、構造、基因、方法、指標）都要逐一對照原文的英文，確認譯名正確。
+- species：物種的中文名與原文學名對不上（例：Quercus variabilis 是栓皮櫟，寫成麻櫟就是錯；麻櫟是 Quercus acutissima），或學名拼寫與原文不同。字卡中每個物種中文名都要對照原文學名；沒把握的中文名改成照原文學名。
 
 修正規則：
 - 每個問題都給修正後的【整個欄位】內容（fixed），只改有問題的地方，其餘文字、長度、語氣、** 標記原樣保留。
@@ -1560,11 +1562,11 @@ const CHECK_PROMPT =
 
 只輸出 JSON，不加任何說明或 markdown：
 {"issues":[{"field":"欄位路徑","type":"錯誤類型","problem":"一句話說明錯在哪，引用原文依據","fixed":"修正後的完整欄位值"}]}
-field 只能是：editorial、keyPoints[i]、abstract、why、stats、sections[i].body、sections[i].heading、en.editorial、en.keyPoints[i]、en.abstract（i 從 0 起算）。
+field 只能是：title、editorial、keyPoints[i]、abstract、why、stats、sections[i].body、sections[i].heading、en.editorial、en.keyPoints[i]、en.abstract（i 從 0 起算）。
 stats 的 fixed 是完整陣列 [{"value","label"}]，value 不可改，可刪項。`;
 
 const FC_LABEL = {
-  editorial: '一句話重點', abstract: '摘要', why: '為什麼值得關注', stats: '數據格',
+  title: '中文標題', editorial: '一句話重點', abstract: '摘要', why: '為什麼值得關注', stats: '數據格',
   keyPoints: '重點', 'en.editorial': '英文一句話重點', 'en.abstract': '英文摘要', 'en.keyPoints': '英文重點',
 };
 function fcLabel(path) {
@@ -1579,7 +1581,7 @@ function cardSnapshot() {
   saveCurrentLang();
   const z = langData.zh || EMPTY_LANG(), m = z.magazine || {}, e = langData.en || EMPTY_LANG();
   return {
-    editorial: z.editorial, keyPoints: z.keyPoints || [], abstract: z.abstract,
+    title: z.title, editorial: z.editorial, keyPoints: z.keyPoints || [], abstract: z.abstract,
     stats: m.stats || [], sections: (m.sections || []).map(x => ({ heading: x.heading, body: x.body })), why: m.why || '',
     en: { editorial: e.editorial || '', keyPoints: e.keyPoints || [], abstract: e.abstract || '' },
   };
@@ -1589,7 +1591,7 @@ function cardSnapshot() {
 function fcSlot(path) {
   const str = v => typeof v === 'string' && v.trim().length > 0;
   let m;
-  if ((m = path.match(/^(en\.)?(editorial|abstract)$/))) {
+  if ((m = path.match(/^(en\.)?(title|editorial|abstract)$/))) {
     const o = langData[m[1] ? 'en' : 'zh'], k = m[2];
     return o ? { ok: str, set: v => { o[k] = v.trim(); } } : null;
   }
