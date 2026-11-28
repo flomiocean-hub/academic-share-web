@@ -279,6 +279,15 @@ input[type="text"].field { min-height: 38px; }
 .status-msg.ok   { background: rgba(5,150,105,0.2); color: #34D399; }
 .status-msg.err  { background: rgba(220,38,38,0.2); color: #F87171; }
 .status-msg.info { background: rgba(201,168,76,0.2); color: var(--gold-lt); }
+/* AI 原文核對結果：常駐顯示到下一次解析，不像 status-msg 會自動消失 */
+.check-note { display: none; font-size: 13px; line-height: 1.6; padding: 8px 12px; border-radius: 4px; margin: 8px 0 12px; }
+.check-note.show { display: block; }
+.check-note.pending { background: rgba(148,163,184,0.15); color: #CBD5E1; }
+.check-note.ok      { background: rgba(5,150,105,0.2); color: #34D399; }
+.check-note.info    { background: rgba(201,168,76,0.2); color: var(--gold-lt); }
+.check-note.warn    { background: rgba(220,38,38,0.2); color: #F87171; }
+.check-note .check-title { font-weight: 700; }
+.check-note .check-item  { margin-top: 4px; padding-left: 10px; }
 
 /* ── JPEG Preview ── */
 .preview-wrap { max-width: 1400px; margin: 0 auto; padding: 0 24px 32px; }
@@ -607,6 +616,7 @@ canvas { display: none; }
     <div class="panel-body">
       <div class="progress-label" id="progressLabel"></div>
       <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+      <div class="check-note" id="checkNote"></div>
 
       <div id="langTabs" class="lang-tabs"></div>
 
@@ -1046,8 +1056,11 @@ function saveCurrentLang() {
 /* 雜誌欄位綁定所屬文章。換文章時呼叫 newArticle()，所有語言的舊 magazine 一律清掉，
    避免「B 篇的標題配 A 篇的段落」被送出去。 */
 let articleSeq = 0;
+let factCheck  = null;      // { aid, promise }：Step 1 之後的原文核對，promise 為 null 代表已結束
 function newArticle() {
   articleSeq++;
+  factCheck = null;          // 上一篇的核對結果作廢（回來時 aid 對不上會被丟掉）
+  setCheckNote(null);
   for (const v of Object.values(langData)) if (v) delete v.magazine;
 }
 function setMagazine(raw) {
@@ -1124,6 +1137,8 @@ async function translateLangs() {
 ${LOCALIZED_TERM_LANGS.includes(code)
   ? '醫學專有名詞（藥名、基因名、疾病名）請使用該語言的標準寫法（INN），例如義大利文的 gemcitabina；若該語言沒有標準寫法才保留英文原文。'
   : '醫學專有名詞（藥名、基因名、疾病名、檢驗項目、儀器與技術名稱）一律保留英文原文不翻譯。'}
+
+${FIDELITY_RULES}
 
 ${meta.promptExtra ? meta.promptExtra + '\n\n' : ''}只輸出 JSON，不加任何說明或 markdown：
 {
@@ -1356,6 +1371,24 @@ function flashField(id) {
   setTimeout(() => el.classList.remove('just-filled'), 900);
 }
 
+/* 忠於原文的規則：Step 1（中文、英文、雜誌欄位）與 Step 2（各語言翻譯）共用。
+   2026-11-28 加入。起因：一篇植物學論文的新版字卡把「最冷月最低溫與單寧正相關」寫成
+   「較冷氣候單寧較多」（方向反了）、把圖解摘要裡的推測機制寫進一句話重點、
+   數字標籤把「85 個種源」寫成「種子數」，還自行加上原文沒有的育種應用。
+   這些都是「改寫成白話」時順手換掉了變數或強度，所以規則直接針對改寫這個動作。 */
+const FIDELITY_RULES =
+`【忠於原文——最高優先，所有欄位、所有語言都適用】
+1. 方向保真：寫到相關、增減、早晚、高低、快慢或因果時，必須保留原文的「變數名稱＋方向＋性質」。
+   - 變數照原文寫，不可換成詮釋。例：原文「緯度與葉片厚度呈負相關」要寫「緯度越高，葉片越薄」，不可寫成「越冷的地方葉片越薄」（「冷」是詮釋，且容易把方向弄反）。
+   - 正負相關請寫成「X 越高，Y 越多／越晚」的形式，讓讀者一眼看出方向（正相關＝同向、負相關＝反向），寫完再對一次原文方向。
+   - 想加白話只能放在括號裡補充，而且方向必須與原文一致，例：「年均溫越高（氣候越溫暖）的族群，開花越早」。
+   - 相關（associated、correlated、linked）只能寫「相關」「與…有關」，不可寫成「調控」「導致」「決定」「證實」；原文用 suggest、may、associated with 等保留語氣，譯文也要保留（例：「研究認為…可能」「與…有關」）。
+2. 主詞與對象保真：哪個處理（藥劑、基因沉默等）造成哪個結果、哪些變化是由什麼引起、作用在哪個部位／組織／物種／條件，都要照原文對應；不可把 A 的結果歸給 B，不可漏掉部位等限定詞（例：in the liver＝在肝臟，不可省略）。
+3. 圖解摘要（graphical abstract）、示意圖或作者提出的模型，只能寫成「作者提出的模型推測…」，而且不可放進一句話重點（editorial）與重點條列（keyPoints）；正文沒寫、只出現在圖中的機制不可當成研究結論。
+4. 數字的說明必須照原文的名詞，例如 40 provenances＝40 個「種源」、120 sites＝120 個「採樣點」，不可改成「種子數」「樣本數」等別的量。
+5. 不可加入原文沒有的應用、意義、推論或比喻（例如「為產業應用開闢新方向」「關鍵開關」「可望用於治療」）；原文有寫的意義才可以寫，而且強度照原文。
+6. 專業術語用該領域的標準譯名，不可換成相近但不同的概念（例：incidence＝發生率，不是盛行率 prevalence；emergence＝出土／出苗，不是發芽 germination）；部位、構造等名詞沒把握時，在譯名後括號附英文原文。`;
+
 function buildPrompt() {
   const content = [];
   images.forEach(img => content.push({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.base64 } }));
@@ -1383,24 +1416,26 @@ function buildPrompt() {
   "titleOrig": "英文原標題（若文章本身是中文則留空）",
   "source":    "來源名稱，例如 Nature Medicine / GEN Edge / arXiv",
   "date":      "發布日期，格式 YYYY-MM-DD",
-  "editorial": "核心發現一句話（最多 40 字，直接點出最重要的結果）",
+  "editorial": "核心發現一句話（最多 40 字，直接點出最重要的結果；結論強度照原文，相關不可寫成調控或因果）",
   "keyPoints": ["重點1（含具體數據或結論，不超過 35 字）", "重點2", "重點3"],
   "abstract":  "文章摘要或主要內容（繁體中文，保留原文語氣，約 200–400 字）",
   "url":       "原文連結或 DOI",
   "tags":      ["主題標籤，2–3 個，每個不超過 6 字"],
-  "stats":     [{ "value": "原文中出現的數字", "label": "說明，不超過 10 字" }],
+  "stats":     [{ "value": "原文中出現的數字", "label": "這個數字數的是什麼，照原文名詞，不超過 10 字" }],
   "sections":  [{ "heading": "小標，不超過 8 字", "body": "段落內文 80–130 字" }],
-  "why":       "為什麼值得關注，一句話，不超過 50 字",
+  "why":       "為什麼值得關注，一句話，不超過 50 字，只能根據原文明說的意義",
   "terms":     [{ "en": "英文專有名詞", "zh": "中文譯名" }]${langSpec}
 }
+
+${FIDELITY_RULES}
 
 ${langRules}keyPoints 請給 3–5 條，每條直接切入核心數據或結論。若文章中有提及 AI、AI 模型、人工智慧、機器學習、大型語言模型（LLM）等相關技術，請務必將該段內容轉化為一條獨立重點列出，並在 abstract 中完整保留。若某欄找不到，填空字串。
 
 tags／stats／sections／why／terms 是全文版雜誌排版用的欄位，只用繁體中文寫（i18n 內不要放這些欄位）：
 - tags：依這篇文章的實際主題判斷，不要套用固定分類。
-- stats：0–3 個。value 必須照抄原文中明確出現的數字（可附原文的單位），不可換算、不可改寫成概數、不可推算或自行加總；原文沒有明確數字就給空陣列 []。
-- sections：固定 3 段，建議順序為「發生什麼事」→「為什麼重要／怎麼做到」→「接下來／影響」，小標依內容改寫。每段可用 **…** 標出 1 個最關鍵的句子或詞（最多 1 處，不要整段加粗）。
-- why：要有觀點，說明這件事為什麼值得讀者關注，不可重述摘要或 editorial；沒有把握就給空字串 ""。
+- stats：0–3 個。value 必須照抄原文中明確出現的數字（可附原文的單位），不可換算、不可改寫成概數、不可推算或自行加總；原文沒有明確數字就給空陣列 []。label 說明這個數字數的是什麼，必須照原文的名詞（provenances → 「種源」、patients → 「病人」），不可改成別的量。
+- sections：固定 3 段，建議順序為「發生什麼事」→「怎麼做到／如何驗證」→「作者的結論」，小標依內容改寫。第三段只寫原文明說的結論、意義與限制，不可自行延伸應用或前景；原文沒寫限制就不寫，不可替作者補上原文沒有的保留或限制（例如「作者強調仍待驗證」）。每段可用 **…** 標出 1 個最關鍵的句子或詞（最多 1 處，不要整段加粗）。段落是改寫最多的地方，每一句的方向、主詞、強度都要照上面【忠於原文】的規則。
+- why：說明這件事為什麼值得讀者關注，只能根據原文明說的意義或貢獻（例如原文說它回答了哪個未解問題），不可重述 editorial，不可加入原文沒有的應用推論或比喻；原文沒有寫意義就給空字串 ""。
 - terms：0–4 組文中出現的英文專有名詞與中文對照，沒有就給空陣列 []。
 - 人名在 sections 中首次出現時寫成「中文譯名（English Name）」，例如：肖恩・穆爾豪斯（Sean Moorhouse）。${rawText ? `\n\n文章內容：\n${rawText}` : ''}` });
   return content;
@@ -1496,6 +1531,151 @@ function parseJsonLoose(text) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
 }
 
+/* ── 產出後的原文核對（2026-11-28）──────────────────────────
+   Step 1 寫完後，再請模型拿【原文】逐句比對字卡，只抓方向、主詞、強度、圖中推測、
+   數字標籤、無中生有這幾類錯，並附修正後的整個欄位。
+   - 用 Sonnet：實測 Haiku 抓得到「強度」與「無中生有」，但漏掉了最致命的「方向反了」。
+   - 背景執行、不擋編輯；產生字卡時才等它跑完，所以送出去的一定是核對過的版本。
+   - 只在使用者還沒動過欄位時自動套用；動過就只列出問題，不覆蓋人工修改。
+   - 核對失敗不擋流程，但畫面會明說「沒核對到」。
+   Step 2 的其他語言不核對：每種語言再跑一次 Sonnet 成本太高，且它們是直接從原文翻譯。 */
+const CHECK_PROMPT =
+`下面是【原文】與 AI 依原文整理的【字卡欄位】。請逐句比對字卡與原文，只找出「與原文矛盾」或「原文沒有」的內容，不要挑文筆、不要改用詞偏好。
+
+要抓的錯誤類型：
+- direction：增減、正負相關、早晚、高低、快慢的方向與原文相反；或把原文變數換成詮釋後方向變了（例：原文「年均溫與 X 正相關」＝越溫暖 X 越多，寫成「越冷 X 越多」就是錯）。
+- subject：主詞或作用對象張冠李戴（哪個處理造成哪個結果、誰的表現被什麼改變、作用在哪個部位）。
+- strength：把相關或推測寫成因果或定論（「調控」「導致」「決定」「證實」「作為…調節因子」），或拿掉原文的保留語氣（suggest、may、associated with）。
+- figure_model：把圖解摘要、示意圖或作者提出的推測模型當成已證實的結論；正文沒寫、只在圖中出現的機制都算推測，不可出現在 editorial 與 keyPoints。
+- unsupported：加入原文沒有的應用、意義、推論或比喻（如產業應用、治療前景、「關鍵開關」），或把原文沒有的話說成作者說的（「作者強調…」）。
+- stat_label：數字的說明改成別的量（例：原文 40 provenances 是「種源」，寫成「種子數」）。
+- omission：漏掉會改變意思的限定詞（部位、物種、條件，例：in the liver＝在肝臟）。
+- term：專業術語的中文譯名不是該領域的標準譯名，或換成相近但不同的概念（例：incidence 發生率寫成盛行率、emergence 出苗寫成發芽或萌發）。字卡裡每個專業術語（部位、構造、基因、方法、指標）都要逐一對照原文的英文，確認譯名正確。
+
+修正規則：
+- 每個問題都給修正後的【整個欄位】內容（fixed），只改有問題的地方，其餘文字、長度、語氣、** 標記原樣保留。
+- 方向、主詞、性質一律照原文；白話詮釋只能放括號、方向要與原文一致。不確定怎麼改時，寧可刪掉那句也不要猜。
+- why 若原文沒有寫對應的意義，fixed 給空字串 ""。
+- 沒有問題就回 {"issues": []}。不要為了交差硬找問題。
+
+只輸出 JSON，不加任何說明或 markdown：
+{"issues":[{"field":"欄位路徑","type":"錯誤類型","problem":"一句話說明錯在哪，引用原文依據","fixed":"修正後的完整欄位值"}]}
+field 只能是：editorial、keyPoints[i]、abstract、why、stats、sections[i].body、sections[i].heading、en.editorial、en.keyPoints[i]、en.abstract（i 從 0 起算）。
+stats 的 fixed 是完整陣列 [{"value","label"}]，value 不可改，可刪項。`;
+
+const FC_LABEL = {
+  editorial: '一句話重點', abstract: '摘要', why: '為什麼值得關注', stats: '數據格',
+  keyPoints: '重點', 'en.editorial': '英文一句話重點', 'en.abstract': '英文摘要', 'en.keyPoints': '英文重點',
+};
+function fcLabel(path) {
+  let m;
+  if ((m = path.match(/^(en\.)?keyPoints\[(\d+)\]$/))) return `${m[1] ? '英文' : ''}重點第 ${+m[2] + 1} 條`;
+  if ((m = path.match(/^sections\[(\d+)\]\.(body|heading)$/))) return `新版第 ${+m[1] + 1} 段${m[2] === 'heading' ? '小標' : ''}`;
+  return FC_LABEL[path] || path;
+}
+
+/* 核對的對象：畫面上（已存回 langData）的中文、英文與雜誌欄位 */
+function cardSnapshot() {
+  saveCurrentLang();
+  const z = langData.zh || EMPTY_LANG(), m = z.magazine || {}, e = langData.en || EMPTY_LANG();
+  return {
+    editorial: z.editorial, keyPoints: z.keyPoints || [], abstract: z.abstract,
+    stats: m.stats || [], sections: (m.sections || []).map(x => ({ heading: x.heading, body: x.body })), why: m.why || '',
+    en: { editorial: e.editorial || '', keyPoints: e.keyPoints || [], abstract: e.abstract || '' },
+  };
+}
+
+/* 把核對回來的欄位路徑對應到 langData。回傳 { set, ok }；不認得的路徑或形狀不對回傳 null。 */
+function fcSlot(path) {
+  const str = v => typeof v === 'string' && v.trim().length > 0;
+  let m;
+  if ((m = path.match(/^(en\.)?(editorial|abstract)$/))) {
+    const o = langData[m[1] ? 'en' : 'zh'], k = m[2];
+    return o ? { ok: str, set: v => { o[k] = v.trim(); } } : null;
+  }
+  if ((m = path.match(/^(en\.)?keyPoints\[(\d+)\]$/))) {
+    const o = langData[m[1] ? 'en' : 'zh'], i = +m[2];
+    if (!o || !Array.isArray(o.keyPoints) || i >= o.keyPoints.length) return null;
+    return { ok: str, set: v => { o.keyPoints[i] = v.trim(); } };
+  }
+  const mg = langData.zh && langData.zh.magazine;
+  if (!mg) return null;
+  if (path === 'why') return { ok: v => typeof v === 'string', set: v => { mg.why = v.trim(); } };   // why 可以改成空字串（不顯示）
+  if (path === 'stats') return {
+    // 數字本身不准動，只能改說明或刪項
+    ok: v => Array.isArray(v) && v.every(x => x && mg.stats.some(s => s.value === String(x.value).trim())),
+    set: v => { mg.stats = v.map(x => ({ value: String(x.value).trim(), label: String(x.label || '').trim() })); },
+  };
+  if ((m = path.match(/^sections\[(\d+)\]\.(body|heading)$/))) {
+    const sec = mg.sections[+m[1]], k = m[2];
+    return sec ? { ok: str, set: v => { sec[k] = v.trim(); } } : null;
+  }
+  return null;
+}
+
+function setCheckNote(kind, title, items) {
+  const el = document.getElementById('checkNote');
+  if (!el) return;
+  el.className = kind ? `check-note show ${kind}` : 'check-note';
+  el.textContent = '';
+  if (!kind) return;
+  const h = document.createElement('div'); h.className = 'check-title'; h.textContent = title; el.appendChild(h);
+  (items || []).forEach(t => { const li = document.createElement('div'); li.className = 'check-item'; li.textContent = t; el.appendChild(li); });
+}
+
+function startFactCheck() {
+  const aid  = articleSeq;
+  const snap = cardSnapshot();
+  const before = JSON.stringify(snap);
+  const content = lastSource.imgs.map(im => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.base64 } }));
+  content.push({ type: 'text', text: CHECK_PROMPT
+    + '\n\n【字卡欄位】\n' + JSON.stringify(snap, null, 1)
+    + (lastSource.text ? '\n\n【原文】\n' + lastSource.text : '\n\n（原文為截圖，請直接判讀上方圖片）') });
+  setCheckNote('pending', '🔎 AI 正在逐句比對原文（約 30–60 秒）。可以先看欄位；按「產生 JPEG」會等核對完成。');
+
+  const promise = callClaude({
+    tier:      'analyze',
+    system:    '你是科學文章字卡的事實核對員。只輸出 JSON，不要加任何說明。',
+    content,
+    maxTokens: 12000,           // 實測約 6k（含模型思考），留餘裕避免截斷
+    timeoutMs: 150000,
+  }).then(txt => {
+    if (aid !== articleSeq) return;                       // 已換文章，結果作廢
+    const obj = parseJsonLoose(txt);
+    if (!obj || !Array.isArray(obj.issues)) throw new Error('核對結果格式錯誤');
+    applyFactCheck(obj.issues.filter(x => x && typeof x.field === 'string' && typeof x.problem === 'string'), before);
+  }).catch(e => {
+    if (aid !== articleSeq) return;
+    console.error(e);
+    setCheckNote('warn', `⚠️ AI 原文核對沒有完成（${e.message}），請自行對照原文檢查方向、主詞與數字。`);
+  }).finally(() => {
+    if (factCheck && factCheck.aid === aid) factCheck.promise = null;
+  });
+  factCheck = { aid, promise };
+}
+
+function applyFactCheck(issues, before) {
+  if (!issues.length) { setCheckNote('ok', '✓ AI 原文核對：沒有發現與原文矛盾的地方'); return; }
+  // 核對期間使用者改過任何欄位，就不自動覆蓋，只列出來請人看
+  const edited = JSON.stringify(cardSnapshot()) !== before;
+  const fixed = [], manual = [];
+  for (const it of issues) {
+    const slot = edited ? null : fcSlot(it.field);
+    if (slot && slot.ok(it.fixed)) { slot.set(it.fixed); fixed.push(it); }
+    else manual.push(it);
+  }
+  if (fixed.length) {
+    loadLang(currentLang);
+    // 預覽已開著就重畫，免得送出的是修正前的圖
+    if (document.getElementById('previewSection').classList.contains('show')) setTimeout(() => generateJpeg({ noScroll: true }), 0);
+  }
+  const line = it => `${fcLabel(it.field)}：${it.problem}`;
+  const items = [...fixed.map(it => '已修正｜' + line(it)), ...manual.map(it => '請人工確認｜' + line(it))];
+  setCheckNote(manual.length ? 'warn' : 'info',
+    `AI 原文核對：${fixed.length ? `已自動修正 ${fixed.length} 處` : ''}${fixed.length && manual.length ? '，' : ''}${manual.length ? `${manual.length} 處請人工確認` : ''}（請再看一眼）`,
+    items);
+}
+
 /* 解析沒有完整成功時：只信任畫面上 tryFill 填進去的欄位，丟掉 langData 裡上一篇的其他語言 */
 function resetToFilledFields() {
   langData = {}; currentLang = 'zh';
@@ -1539,6 +1719,7 @@ async function analyzeContent() {
       const magNote = langData.zh && langData.zh.magazine ? '' : '；新版欄位缺漏，全文版只能用經典版';
       setProgress(100, `解析完成 ✓（中文＋英文${magNote}）`);
       setTimeout(() => setProgress(0, ''), magNote ? 6000 : 2000);
+      startFactCheck();                    // 背景核對原文，不擋編輯
     }
     updateTranslateBtn();
   } catch (e) {
@@ -1584,6 +1765,11 @@ function getData(lang) {
 
 /* ── JPEG: generate both ── */
 async function generateJpeg(opts) {
+  // 原文核對還在跑就先等，確保畫出來（與送出去）的是核對過的版本
+  if (factCheck && factCheck.promise) {
+    showStatus('等待 AI 原文核對完成…', 'info');
+    await factCheck.promise;
+  }
   showStatus('排版中…', 'info');
   const d   = getData();
   const tag = LANG_META[d.lang].label;
