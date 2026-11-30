@@ -611,7 +611,7 @@ const MG_NO_END   = new Set([...'（「『《〈【〔([{']);
 const MG_BREAK_OK = new Set([...'，。、；：！？）」』》,;:!?']);
 const MG_LABEL = {
   lead: '一句話重點', why: '為什麼值得關注', terms: 'KEY TERMS 關鍵詞對照',
-  srcPre: '資料來源：', srcNote: '原文連結見下方訊息',
+  srcPre: '資料來源：', urlPre: '原文連結：',
 };
 
 /* AI 回來的欄位不一定乾淨：統一轉字串、去空、截上限。沒有任何段落就視為沒有雜誌版資料。 */
@@ -781,6 +781,9 @@ async function renderMagazine(d, imgs) {
   const enTitle   = enRaw && enRaw !== title ? enRaw : '';
   const editorial = stripMd(d.editorial).trim();
   const source    = (d.source || '').trim() || Z.srcFallback;
+  // 頁尾原文連結（與 LINE 訊息同規則：不是 http 開頭就當 DOI）
+  const urlRaw    = (d.url || '').trim();
+  const origUrl   = urlRaw ? (/^https?:\/\//i.test(urlRaw) ? urlRaw : 'https://doi.org/' + urlRaw.replace(/^doi:\s*/i, '')) : '';
 
   // 閱讀時間：卡上中文字數 / 400，無條件進位、最少 1 分鐘
   const zhText = [title, editorial, m.why,
@@ -793,7 +796,7 @@ async function renderMagazine(d, imgs) {
                          ...m.tags, ...m.stats.flatMap(s => [s.value, s.label]),
                          ...m.sections.flatMap(s => [s.heading, s.body]), m.why,
                          ...m.terms.flatMap(t => [t.en, t.zh]),
-                         Object.values(MG_LABEL).join(''), '0123456789'].filter(Boolean).join(''), 'zh');
+                         Object.values(MG_LABEL).join(''), origUrl, '0123456789'].filter(Boolean).join(''), 'zh');
 
   const F = {
     brand: fs(700, 17, false),   tag:   fs(400, 11.5, false), meta: fs(400, 12.5, false),
@@ -1033,8 +1036,10 @@ async function renderMagazine(d, imgs) {
     const lt = fy + (FTR - SRC_LH - NOTE_LH) / 2;
     ctx.font = F.srcB; ctx.fillStyle = MG.tag;
     ctx.fillText(mgEllipsize(ctx, MG_LABEL.srcPre + source, srcMaxW), MG_BAR_X, mgBase(lt, SRC_LH, 13));
-    ctx.font = F.srcN; ctx.fillStyle = MG.meta;
-    ctx.fillText(MG_LABEL.srcNote, MG_BAR_X, mgBase(lt + SRC_LH, NOTE_LH, 12));
+    if (origUrl) {
+      ctx.font = F.srcN; ctx.fillStyle = MG.meta;
+      ctx.fillText(mgEllipsize(ctx, MG_LABEL.urlPre + origUrl, srcMaxW), MG_BAR_X, mgBase(lt + SRC_LH, NOTE_LH, 12));
+    }
     const rt = fy + (FTR - SIG_LH - 20) / 2;
     ctx.font = F.sig; ctx.fillStyle = MG.lead; ctx.textAlign = 'right';
     ctx.fillText(Z.brand, MG_W - MG_PX, mgBase(rt, SIG_LH, 15));
