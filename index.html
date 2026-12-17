@@ -6,7 +6,7 @@
 <title>文章分享｜木木人 AI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&family=Noto+Sans+TC:wght@300;400;500;700&family=Noto+Sans+Thai:wght@400;500;700&family=Noto+Sans+Myanmar:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;500;700&family=Noto+Sans+Lao:wght@400;500;700&family=Noto+Sans:wght@400;500;700&family=Noto+Serif+Tibetan:wght@400;500;700&family=Noto+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&family=Noto+Sans+TC:wght@300;400;500;700&family=Noto+Sans+Thai:wght@400;500;700&family=Noto+Sans+Myanmar:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;500;700&family=Noto+Sans+Lao:wght@400;500;700&family=Noto+Sans:wght@400;500;700&family=Noto+Serif+Tibetan:wght@400;500;700&family=Noto+Sans+Arabic:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -894,7 +894,7 @@ canvas { display: none; }
 <canvas id="canvas" width="1080" height="1350"></canvas>
 
 <script src="config.js?v=14"></script>
-<script src="card-renderer.js?v=18"></script>
+<script src="card-renderer.js?v=19"></script>
 <script>
 'use strict';
 
@@ -935,6 +935,10 @@ const LANG_META = {
   it: { label:'義大利文', tab:'義', sec:10, name:'義大利文' },
   mn: { label:'蒙古文', tab:'蒙',   sec:35, note:'蒙古國・西里爾',  name:'蒙古文（西里爾字母，蒙古國用法）' },
   bo: { label:'藏文',   tab:'藏',   sec:44, name:'藏文' },
+  // 尼泊爾文：實測 Haiku 會混進印地文用字（老鼠寫成 चुहा、應為 मुसा），Sonnet 正確且只慢 1–2 秒，因此強制走 Sonnet。
+  ne: { label:'尼泊爾文', tab:'尼', sec:25, name:'尼泊爾文（天城文）',
+        forceTier:'analyze',
+        promptExtra:'請用尼泊爾標準書面語（天城文），不可混用印地文的用字與拼法（例如老鼠用 मुसा、不用 चुहा；血液用 रगत）。數字可用天城文數字。' },
   ug: { label:'維吾爾文', tab:'維', sec:82, note:'右至左',         name:'維吾爾文' },
   pt: { label:'葡萄牙文', tab:'葡', sec:10, note:'葡、巴西、東帝汶', name:'葡萄牙文' },
   cs: { label:'捷克文',   tab:'捷', sec:10, name:'捷克文' },
@@ -963,7 +967,7 @@ function tierOf(code) {
   const sec = LANG_META[code].sec || 15;
   return SPEED_TIERS.find(t => sec <= t.max) || SPEED_TIERS[SPEED_TIERS.length - 1];
 }
-const LANG_ORDER     = ['zh','en','nan','vi','id','ja','th','ms','my','lo','km','fr','es','it','pt','cs','lt','ru','mn','bo','ug'];
+const LANG_ORDER     = ['zh','en','nan','vi','id','ja','th','ms','my','lo','km','fr','es','it','pt','cs','lt','ru','mn','ne','bo','ug'];
 
 // 拉丁語系有成熟的在地藥名（INN）體系，硬要保留英文反而不自然：
 // 義大利文的 gemcitabina 才是正確寫法，寫 gemcitabine 讀起來像外來語。

@@ -56,6 +56,7 @@ const SCRIPT_FONT = {
   ru: 'Noto Sans',           // 俄文（同一套西里爾字型，不需額外載入）
   bo: 'Noto Serif Tibetan',  // 藏文（Google Fonts 沒有 Noto Sans Tibetan）
   ug: 'Noto Sans Arabic',    // 維吾爾文（阿拉伯字母，右至左）
+  ne: 'Noto Sans Devanagari', // 尼泊爾文（天城文）
 };
 
 /* 右至左書寫的語言。版面需要整體鏡射，不只是換字型。 */
@@ -139,6 +140,9 @@ function graphemes(text) {
   return _seg ? [..._seg.segment(text)].map(x => x.segment) : [...text];
 }
 
+// 天城文字元（含 ZWJ/ZWNJ）；只有尼泊爾文會出現，其他語言的斷行結果不變
+const DEVA = /^[\u0900-\u097F\u200C\u200D]+$/;
+
 function wrap(ctx, text, maxW) {
   if (!text) return [];
   const g = graphemes(text);
@@ -147,10 +151,10 @@ function wrap(ctx, text, maxW) {
   let i = 0;
   while (i < g.length) {
     const ch = g[i];
-    if (/^[A-Za-z0-9]$/.test(ch)) {
-      // 英文單字（含連字號、縮寫點）視為不可拆分單位
+    if (/^[A-Za-z0-9]$/.test(ch) || DEVA.test(ch)) {
+      // 英文單字（含連字號、縮寫點）與天城文單字（尼泊爾文以空格分詞）視為不可拆分單位
       let word = '';
-      while (i < g.length && /^[A-Za-z0-9\-_'.]$/.test(g[i])) word += g[i++];
+      while (i < g.length && (/^[A-Za-z0-9\-_'.]$/.test(g[i]) || DEVA.test(g[i]))) word += g[i++];
       const test = cur + word;
       if (ctx.measureText(test).width <= maxW) {
         cur = test;
