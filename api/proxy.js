@@ -62,6 +62,26 @@ async function uploadCard(base64, mimeType, kind) {
   }, `上傳${kind}`);
 }
 
+const RECORD_TIMEOUT = 8000;
+
+/** 把這次傳送的完整紀錄存進 Blob（規格見 docs/RECORDS-SYNC.md A 節）。
+ *  失敗只記 log，絕不影響推播回應；用 await + 逾時，避免函式回應後被凍結而寫不完。 */
+async function writeRecord(rec) {
+  try {
+    const sentAt = new Date();
+    const day    = sentAt.toISOString().slice(0, 10);
+    const body   = JSON.stringify({ v: 1, sentAt: sentAt.toISOString(), ...rec });
+    await put(`records/${day}/${sentAt.getTime()}.json`, body, {
+      access:          'public',
+      contentType:     'application/json',
+      addRandomSuffix: true,
+      abortSignal:     AbortSignal.timeout(RECORD_TIMEOUT),
+    });
+  } catch (e) {
+    console.error('[records] 寫入失敗：', e?.message || e);
+  }
+}
+
 export default async function handler(req, res) {
   const origin = req.headers.origin;
   const ip     = req.headers['x-forwarded-for'] || 'unknown';
@@ -157,6 +177,13 @@ export default async function handler(req, res) {
       const absText = abstract || editorial || '';
       const bodyText = absText && kpText ? absText + '\n\n---\n' + kpText : absText || kpText;
       writeSheets({ mode: 'both', titleZh, titleOrig, source, date, body: bodyText, url });
+      await writeRecord({
+        mode: 'both', titleZh: titleZh || '', titleOrig: titleOrig || '', source: source || '',
+        date: date || '', url: url || '', abstract: abstract || '', editorial: editorial || '',
+        keyPoints: Array.isArray(keyPoints) ? keyPoints : [],
+        images: { summary: urls[0] || null, full: urls[1] || null, card: null },
+        resend: false,
+      });
 
       return res.status(200).json({
         ok: true,
@@ -184,6 +211,32 @@ export default async function handler(req, res) {
         : (abstract || editorial || '');
       writeSheets({ mode, titleZh, titleOrig, source, date, body: bodyText, url });
     }
+
+    // reuseUrl 來自前端：紀錄只收本部署自己的 Blob 主機（BLOB_PUBLIC_HOST，未設則照舊）
+    let recUrl = imgUrl;
+    const blobHost = process.env.BLOB_PUBLIC_HOST;
+    if (_resend && reuseUrl && blobHost) {
+      let h = null;
+      try { h = new URL(reuseUrl).hostname; } catch {}
+      if (h !== blobHost) {
+        console.warn('[records] reuseUrl 主機不符，紀錄圖片記為 null：', h);
+        recUrl = null;
+      }
+    }
+
+    // 單圖模式的紀錄：mode 為 summary/full 時也放到對應欄位
+    const recMode = mode === 'summary' || mode === 'full' ? mode : 'card';
+    await writeRecord({
+      mode: recMode, titleZh: titleZh || '', titleOrig: titleOrig || '', source: source || '',
+      date: date || '', url: url || '', abstract: abstract || '', editorial: editorial || '',
+      keyPoints: Array.isArray(keyPoints) ? keyPoints : [],
+      images: {
+        summary: recMode === 'summary' ? recUrl : null,
+        full:    recMode === 'full'    ? recUrl : null,
+        card:    recUrl,
+      },
+      resend: !!_resend,
+    });
 
     res.status(200).json({ ok: true, imageUrl: imgUrl });
   } catch (e) {

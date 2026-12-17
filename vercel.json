@@ -18,6 +18,9 @@
   "functions": {
     "api/proxy.js": {
       "maxDuration": 30
+    },
+    "api/records.js": {
+      "maxDuration": 30
     }
   }
 }
