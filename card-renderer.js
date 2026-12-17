@@ -875,17 +875,16 @@ async function renderMagazine(d, imgs) {
     y = y0 + enLines.length * EN_LH;
   }
 
-  // 主圖：第一張附圖滿版、cover 裁切
+  // 主圖：第一張附圖等比縮小、置中、不裁切（高度上限 HERO_MAX_H），
+  // 讓整張圖看得到，下面的一句話重點也能進到第一屏（2026-12-17 原本滿版 380 高 cover 裁切，圖佔滿畫面又被切掉）
   if (imgs.length > 0) {
-    const HERO_H = 380, y0 = y + 24;
-    const bmp = await createImageBitmap(imgs[0].file);
+    const HERO_MAX_H = 300, y0 = y + 24;
+    const { items: [hero] } = await layoutPhotos(imgs.slice(0, 1), MG_INNER, 0, HERO_MAX_H);
     ops.push(ctx => {
-      const sc = Math.max(MG_W / bmp.width, HERO_H / bmp.height);
-      const sw = MG_W / sc, sh = HERO_H / sc;
-      ctx.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, y0, MG_W, HERO_H);
-      bmp.close();
+      ctx.drawImage(hero.bmp, MG_PX + hero.dx, y0, hero.w, hero.h);
+      hero.bmp.close();
     });
-    y = y0 + HERO_H;
+    y = y0 + hero.h;
   }
 
   // 一句話重點
