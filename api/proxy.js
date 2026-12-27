@@ -82,6 +82,24 @@ async function writeRecord(rec) {
   }
 }
 
+/** LINE 額度對帳用：每次 LINE 推播成功記一筆（both／single／resend／test），不含文章內容。
+ *  與 records/ 分開放，避免連線測試被同步進主機的文章庫。失敗只記 log。 */
+async function writePushLog(kind) {
+  try {
+    const sentAt = new Date();
+    const day    = sentAt.toISOString().slice(0, 10);
+    await put(`push-log/${day}/${sentAt.getTime()}-${kind}.json`,
+      JSON.stringify({ v: 1, sentAt: sentAt.toISOString(), kind }), {
+        access:          'public',
+        contentType:     'application/json',
+        addRandomSuffix: true,
+        abortSignal:     AbortSignal.timeout(RECORD_TIMEOUT),
+      });
+  } catch (e) {
+    console.error('[push-log] 寫入失敗：', e?.message || e);
+  }
+}
+
 export default async function handler(req, res) {
   const origin = req.headers.origin;
   const ip     = req.headers['x-forwarded-for'] || 'unknown';
@@ -121,14 +139,22 @@ export default async function handler(req, res) {
     return r;
   }
 
-  function writeSheets(payload) {
+  // 必須 await：函式一回應就可能被凍結，沒等完的寫入會遺失（2026-12-27 對帳發現 12/17 前大量漏記）。
+  // 失敗或逾時只記 log，不影響回應（LINE 已送出，回錯會讓使用者重送、多扣額度）。
+  async function writeSheets(payload) {
     const sheetsUrl = process.env.SHEETS_WEBHOOK_URL;
     if (!sheetsUrl) return;
-    fetch(sheetsUrl, {
-      method:  'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body:    JSON.stringify(payload),
-    }).catch(() => {});
+    try {
+      const r = await fetch(sheetsUrl, {
+        method:  'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body:    JSON.stringify(payload),
+        signal:  AbortSignal.timeout(RECORD_TIMEOUT),
+      });
+      if (!r.ok) console.error('[sheets] 寫入失敗：HTTP', r.status);
+    } catch (e) {
+      console.error('[sheets] 寫入失敗：', e?.message || e);
+    }
   }
 
   try {
@@ -142,6 +168,7 @@ export default async function handler(req, res) {
     // ── 純文字連線測試 ──
     if (_test) {
       await linePush(lineUserId, [{ type: 'text', text: title || '木木人AI 連線測試 ✅' }]);
+      await writePushLog('test');
       return res.status(200).json({ ok: true, message: 'test ok' });
     }
 
@@ -176,14 +203,17 @@ export default async function handler(req, res) {
         ? keyPoints.map((p, i) => `${i + 1}. ${p}`).join('\n') : '';
       const absText = abstract || editorial || '';
       const bodyText = absText && kpText ? absText + '\n\n---\n' + kpText : absText || kpText;
-      writeSheets({ mode: 'both', titleZh, titleOrig, source, date, body: bodyText, url });
-      await writeRecord({
+      await Promise.all([
+        writePushLog('both'),
+        writeSheets({ mode: 'both', titleZh, titleOrig, source, date, body: bodyText, url }),
+        writeRecord({
         mode: 'both', titleZh: titleZh || '', titleOrig: titleOrig || '', source: source || '',
         date: date || '', url: url || '', abstract: abstract || '', editorial: editorial || '',
         keyPoints: Array.isArray(keyPoints) ? keyPoints : [],
         images: { summary: urls[0] || null, full: urls[1] || null, card: null },
         resend: false,
-      });
+        }),
+      ]);
 
       return res.status(200).json({
         ok: true,
@@ -205,11 +235,12 @@ export default async function handler(req, res) {
     if (textMsg) msgs.push(textMsg);
     await linePush(lineUserId, msgs);
 
+    const writes = [writePushLog(_resend ? 'resend' : 'single')];
     if (!_resend) {
       const bodyText = Array.isArray(keyPoints) && keyPoints.length > 0
         ? keyPoints.map((p, i) => `${i + 1}. ${p}`).join('\n')
         : (abstract || editorial || '');
-      writeSheets({ mode, titleZh, titleOrig, source, date, body: bodyText, url });
+      writes.push(writeSheets({ mode, titleZh, titleOrig, source, date, body: bodyText, url }));
     }
 
     // reuseUrl 來自前端：紀錄只收本部署自己的 Blob 主機（BLOB_PUBLIC_HOST，未設則照舊）
@@ -226,7 +257,7 @@ export default async function handler(req, res) {
 
     // 單圖模式的紀錄：mode 為 summary/full 時也放到對應欄位
     const recMode = mode === 'summary' || mode === 'full' ? mode : 'card';
-    await writeRecord({
+    writes.push(writeRecord({
       mode: recMode, titleZh: titleZh || '', titleOrig: titleOrig || '', source: source || '',
       date: date || '', url: url || '', abstract: abstract || '', editorial: editorial || '',
       keyPoints: Array.isArray(keyPoints) ? keyPoints : [],
@@ -236,7 +267,8 @@ export default async function handler(req, res) {
         card:    recUrl,
       },
       resend: !!_resend,
-    });
+    }));
+    await Promise.all(writes);
 
     res.status(200).json({ ok: true, imageUrl: imgUrl });
   } catch (e) {
