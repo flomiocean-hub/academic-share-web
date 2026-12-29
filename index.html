@@ -317,16 +317,19 @@ a.btn { text-decoration: none; }
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap; gap: 8px 14px;
-  max-width: 720px; margin: 0 auto 14px;
+  max-width: var(--pv-w, 720px); margin: 0 auto 14px;
 }
 
-/* 預覽寬度約 720px：字夠大、一行又不會太長 */
-.preview-img   { width: 100%; max-width: 720px; margin: 0 auto; border: 1px solid var(--border); border-radius: 4px; display: block; }
-.preview-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; max-width: 720px; margin: 0 auto 14px; }
+/* 預覽寬度由 applyPreviewWidth 設定 --pv-w：直立螢幕放滿、橫式預設 720 */
+.preview-img   { width: 100%; max-width: var(--pv-w, 720px); margin: 0 auto; border: 1px solid var(--border); border-radius: 4px; display: block; }
+.preview-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; max-width: var(--pv-w, 720px); margin: 0 auto 14px; }
 .preview-tools .lang-tabs { margin: 0 auto 0 0; align-items: center; }
 .preview-note  { font-size: 15px; color: var(--sage); }
 .preview-card-header .lang-tabs { margin: 0; }
-#photoSizeToggle { align-items: center; }
+#photoSizeToggle, #previewZoom { align-items: center; }
+#previewZoom[hidden] { display: none; }
+#previewZoom .lang-tab { padding: 9px 14px; font-size: 17px; }
+#previewZoom .lang-tab:disabled { opacity: .4; cursor: default; }
 #photoSizeToggle[hidden] { display: none; }
 #photoSizeToggle .lang-tab { padding: 9px 12px; font-size: 17px; }
 #previewTabs .lang-tab { padding: 9px 20px; font-size: 18px; }
@@ -731,6 +734,11 @@ canvas { display: none; }
           <button type="button" class="lang-tab" data-pct="80" onclick="setPhotoPct(80)">80%</button>
           <button type="button" class="lang-tab" data-pct="90" onclick="setPhotoPct(90)">90%</button>
           <button type="button" class="lang-tab" data-pct="100" onclick="setPhotoPct(100)">100%</button>
+        </div>
+        <div class="lang-tabs" id="previewZoom" role="group" aria-label="螢幕顯示大小" title="只改變螢幕上看的大小，不影響傳出去的圖">
+          <span>螢幕顯示</span>
+          <button type="button" class="lang-tab" id="zoomOut" onclick="zoomPreview(-1)">縮小</button>
+          <button type="button" class="lang-tab" id="zoomIn"  onclick="zoomPreview(1)">放大</button>
         </div>
         <span class="preview-note">傳送時兩張都會送出</span>
       </div>
@@ -1868,6 +1876,7 @@ async function generateJpeg(opts) {
   _exportSummaryJpeg(summary,     `${base}_${tag}_摘要.jpg`);
   _exportFullJpeg(full.canvas,    `${base}_${tag}_全文.jpg`);
   _showPreviewReady(opts && opts.noScroll);
+  applyPreviewWidth();
   if (full.fallback) showStatus(`${tag}字卡已產生 ✓（${full.fallback}）`, 'info');
   else showStatus(`${tag}字卡已產生 ✓`, 'ok');
 }
@@ -1950,6 +1959,41 @@ async function setPhotoPct(n) {
   if (!document.getElementById('previewSection').classList.contains('show')) return;
   await generateJpeg({ noScroll: true });
 }
+
+/* ── 螢幕顯示大小：只改網頁上看字卡的寬度，不影響產生與傳送的圖 ──
+   直立螢幕預設放到最寬，橫式螢幕預設 720（再寬就要一直捲）；兩種螢幕各記各的。 */
+const PREVIEW_W_KEY  = 'academic_share_preview_w';
+const PREVIEW_WIDTHS = [560, 720, 900, 1100, 1400];
+const previewW = { portrait: 1400, landscape: 720 };
+try {
+  const saved = JSON.parse(localStorage.getItem(PREVIEW_W_KEY) || '{}');
+  for (const k of Object.keys(previewW)) if (PREVIEW_WIDTHS.includes(saved[k])) previewW[k] = saved[k];
+} catch {}
+const screenKind = () => window.innerHeight > window.innerWidth ? 'portrait' : 'landscape';
+
+function previewRoom() {                   // 預覽區實際放得下的寬度
+  const el = document.querySelector('.preview-card'), cs = getComputedStyle(el);
+  return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+}
+
+function applyPreviewWidth() {
+  if (!document.getElementById('previewSection').classList.contains('show')) return;
+  const w = previewW[screenKind()], room = previewRoom();
+  document.getElementById('previewSection').style.setProperty('--pv-w', w + 'px');
+  document.getElementById('previewZoom').hidden = room <= PREVIEW_WIDTHS[0];     // 手機本來就滿版，不必縮放
+  document.getElementById('zoomIn').disabled  = w >= room || w === PREVIEW_WIDTHS[PREVIEW_WIDTHS.length - 1];
+  document.getElementById('zoomOut').disabled = Math.min(w, room) <= PREVIEW_WIDTHS[0];
+}
+
+function zoomPreview(dir) {
+  const kind = screenKind(), now = Math.min(previewW[kind], previewRoom());
+  const next = dir > 0 ? PREVIEW_WIDTHS.find(x => x > now) : PREVIEW_WIDTHS.filter(x => x < now).pop();
+  if (!next) return;
+  previewW[kind] = next;
+  try { localStorage.setItem(PREVIEW_W_KEY, JSON.stringify(previewW)); } catch {}
+  applyPreviewWidth();
+}
+window.addEventListener('resize', applyPreviewWidth);
 
 /* 檔名主幹（階段 3 會改成日期＋類型前置，只需改這一處） */
 function cardFileBase(d) {
