@@ -328,7 +328,7 @@ a.btn { text-decoration: none; }
 .preview-card-header .lang-tabs { margin: 0; }
 #photoSizeToggle { align-items: center; }
 #photoSizeToggle[hidden] { display: none; }
-#photoSizeToggle .lang-tab { padding: 9px 16px; font-size: 18px; }
+#photoSizeToggle .lang-tab { padding: 9px 12px; font-size: 17px; }
 #previewTabs .lang-tab { padding: 9px 20px; font-size: 18px; }
 canvas { display: none; }
 
@@ -725,9 +725,12 @@ canvas { display: none; }
         </div>
         <div class="lang-tabs" id="photoSizeToggle" role="group" aria-label="圖片大小" hidden>
           <span>圖片大小</span>
-          <button type="button" class="lang-tab" data-size="S" onclick="setPhotoSize('S')">小</button>
-          <button type="button" class="lang-tab" data-size="M" onclick="setPhotoSize('M')">中</button>
-          <button type="button" class="lang-tab" data-size="L" onclick="setPhotoSize('L')">大</button>
+          <button type="button" class="lang-tab" data-pct="50" onclick="setPhotoPct(50)">50%</button>
+          <button type="button" class="lang-tab" data-pct="60" onclick="setPhotoPct(60)">60%</button>
+          <button type="button" class="lang-tab" data-pct="70" onclick="setPhotoPct(70)">70%</button>
+          <button type="button" class="lang-tab" data-pct="80" onclick="setPhotoPct(80)">80%</button>
+          <button type="button" class="lang-tab" data-pct="90" onclick="setPhotoPct(90)">90%</button>
+          <button type="button" class="lang-tab" data-pct="100" onclick="setPhotoPct(100)">100%</button>
         </div>
         <span class="preview-note">傳送時兩張都會送出</span>
       </div>
@@ -835,7 +838,7 @@ canvas { display: none; }
           <div class="step-body">
             <h4>貼入文章內容</h4>
             <p>切換到「✏️ 分享」頁籤。將文章全文複製後貼入上方文字框。PDF 與 txt 檔可直接拖進來，文字會自動填入，原檔不會上傳。如有截圖，可直接拖曳或 Ctrl+V 貼入截圖區，AI 會同時讀取圖中文字與圖片。</p>
-            <div class="step-tip">截圖張數不限，字卡上每列排 2 張；字卡預覽上方可選圖片「小／中／大」。照片太多超過大小上限時會提示你減少張數。文字 + 圖片可同時使用。</div>
+            <div class="step-tip">截圖張數不限，字卡上每列排 2 張；字卡預覽上方可選圖片大小（50%～100%）。照片太多超過大小上限時會提示你減少張數。文字 + 圖片可同時使用。</div>
           </div>
         </div>
         <div class="step-item">
@@ -933,7 +936,7 @@ canvas { display: none; }
 <canvas id="canvas" width="1080" height="1350"></canvas>
 
 <script src="config.js?v=14"></script>
-<script src="card-renderer.js?v=22"></script>
+<script src="card-renderer.js?v=23"></script>
 <script src="doc-import.js?v=1"></script>
 <script>
 'use strict';
@@ -1852,6 +1855,7 @@ async function generateJpeg(opts) {
   let summary, full;
   try {
     await CardRenderer.loadFonts(CardRenderer.allText(d), d.lang);
+    await applyPhotoPct();
     summary = await CardRenderer.renderSummary(d, images);
     full    = await renderFullCard(d);
   } catch (e) {
@@ -1860,7 +1864,7 @@ async function generateJpeg(opts) {
     return;
   }
   if (my !== _genSeq) return;
-  renderPhotoSizeToggle();
+  renderPhotoPctToggle();
   _exportSummaryJpeg(summary,     `${base}_${tag}_摘要.jpg`);
   _exportFullJpeg(full.canvas,    `${base}_${tag}_全文.jpg`);
   _showPreviewReady(opts && opts.noScroll);
@@ -1907,27 +1911,42 @@ async function setFullStyle(style) {
   await generateJpeg({ noScroll: true });
 }
 
-/* ── 圖片大小：小／中（預設）／大，摘要卡與全文卡一起套用；沒有附圖時不顯示 ── */
-const PHOTO_SIZE_KEY = 'academic_share_photo_size';
-let photoSize = 'M';
-try { const s = localStorage.getItem(PHOTO_SIZE_KEY); if (['S', 'M', 'L'].includes(s)) photoSize = s; } catch {}
-CardRenderer.setPhotoSize(photoSize);
+/* ── 圖片大小：佔內文寬度的百分比，摘要卡與全文卡一起套用；沒有附圖時不顯示。
+   直圖、橫圖、多張各記各的：直圖預設 80%，橫圖與多張預設 100%（縮小會比原本還小）── */
+const PHOTO_PCT_KEY = 'academic_share_photo_pct';
+const PHOTO_PCTS = [50, 60, 70, 80, 90, 100];
+const photoPct = { portrait: 80, landscape: 100, multi: 100 };
+let photoKind = 'portrait';
+try {
+  const saved = JSON.parse(localStorage.getItem(PHOTO_PCT_KEY) || '{}');
+  for (const k of Object.keys(photoPct)) if (PHOTO_PCTS.includes(saved[k])) photoPct[k] = saved[k];
+} catch {}
 
-function renderPhotoSizeToggle() {
+// 畫字卡前呼叫：依目前附圖是直的、橫的還是多張，套用對應的百分比
+async function applyPhotoPct() {
+  if (images.length > 1) photoKind = 'multi';
+  else if (images.length === 1) {
+    const b = await createImageBitmap(images[0].file);
+    photoKind = b.height > b.width ? 'portrait' : 'landscape';
+    b.close();
+  }
+  CardRenderer.setPhotoPct(photoPct[photoKind]);
+}
+
+function renderPhotoPctToggle() {
   document.getElementById('photoSizeToggle').hidden = images.length === 0;
   document.querySelectorAll('#photoSizeToggle .lang-tab').forEach(b => {
-    const on = b.dataset.size === photoSize;
+    const on = Number(b.dataset.pct) === photoPct[photoKind];
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on);
   });
 }
 
-async function setPhotoSize(size) {
-  if (size === photoSize) return;
-  photoSize = size;
-  CardRenderer.setPhotoSize(size);
-  try { localStorage.setItem(PHOTO_SIZE_KEY, size); } catch {}
-  renderPhotoSizeToggle();
+async function setPhotoPct(n) {
+  if (n === photoPct[photoKind]) return;
+  photoPct[photoKind] = n;
+  try { localStorage.setItem(PHOTO_PCT_KEY, JSON.stringify(photoPct)); } catch {}
+  renderPhotoPctToggle();
   if (!document.getElementById('previewSection').classList.contains('show')) return;
   await generateJpeg({ noScroll: true });
 }

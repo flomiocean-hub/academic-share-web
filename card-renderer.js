@@ -225,16 +225,14 @@ function drawText(ctx, text, x, y, maxW, size, color, bold=false, lhMult=1.65) {
 const MAX_CANVAS_PIXELS = 16777216;
 function cardScale(w, h) { return Math.min(4 / 3, Math.sqrt(MAX_CANVAS_PIXELS / (w * h))); }
 
-/* 圖片大小（分享頁「圖片大小」按鈕）。以寬度為準，直圖才不會被高度上限縮得很窄（2026-12-29 使用者反應）。
-   單張：S 50%、M 80%、L 100% 內文寬；M 時橫圖維持滿版，免得比原本還小。
-   兩張並排：S 用原本的高度上限，M／L 填滿各自的半欄。
-   任何大小都不裁切；高度最多為可用寬度的 1.8 倍，避免長截圖把字卡撐得太長。 */
-const PHOTO_PCT = { S: 0.5, M: 0.8, L: 1 };
-const PHOTO_MAX_RATIO = 1.8;
-let photoSize = 'M';
-function setPhotoSize(s) { if (PHOTO_PCT[s]) photoSize = s; }
+/* 圖片大小（分享頁「圖片大小」按鈕）：佔可用寬度的百分比，以寬度為準，直圖才不會被高度上限縮得很窄
+   （2026-12-29 使用者反應）。並排兩張時是各自半欄的百分比。不裁切；高度最多為可用寬度的 3 倍，
+   只擋極長的截圖。 */
+const PHOTO_MAX_RATIO = 3;
+let photoPct = 80;
+function setPhotoPct(n) { if (n >= 10 && n <= 100) photoPct = n; }
 
-async function layoutPhotos(imgs, innerW, gap, smallMaxH) {
+async function layoutPhotos(imgs, innerW, gap) {
   const items = [];
   const halfW = Math.floor((innerW - gap) / 2);
   let dy = 0;
@@ -244,10 +242,7 @@ async function layoutPhotos(imgs, innerW, gap, smallMaxH) {
     const rowItems = [];
     for (const img of row) {
       const b = await createImageBitmap(img.file);
-      let w = cellW, maxH = cellW * PHOTO_MAX_RATIO;
-      if (imgs.length === 1) w = (photoSize === 'M' && b.width >= b.height) ? cellW : cellW * PHOTO_PCT[photoSize];
-      else if (photoSize === 'S') maxH = smallMaxH;
-      const sc = Math.min(w / b.width, maxH / b.height);
+      const sc = Math.min(cellW * photoPct / 100 / b.width, cellW * PHOTO_MAX_RATIO / b.height);
       rowItems.push({ bmp: b, w: Math.round(b.width * sc), h: Math.round(b.height * sc) });
     }
     if (row.length === 1) {
@@ -287,7 +282,7 @@ async function renderFull(d, imgs) {
   const enAbsLines = (d.en && d.en.abstract) ? wt(d.en.abstract, CW_INNER, fs(500, EN_ABST_SZ, false)) : [];
 
   const IMG_GAP = 16;
-  const { items: bmps, totalH: imgRowH } = await layoutPhotos(imgs, CW_INNER, IMG_GAP, 500);
+  const { items: bmps, totalH: imgRowH } = await layoutPhotos(imgs, CW_INNER, IMG_GAP);
 
   let contentH = 108;                                         // gap after header
   contentH += (titleLines.length - 1) * TITLE_LH + 44;      // title + gap after last line (32px visual + 12px descender)
@@ -456,7 +451,7 @@ async function renderSummary(d, imgs) {
   const edLines    = d.editorial ? wt(d.editorial, cw - 24, F_ED) : [];
 
   const SIMG_GAP = 16;
-  const { items: sbmps, totalH: sImgRowH } = await layoutPhotos(imgs, cw, SIMG_GAP, 500);
+  const { items: sbmps, totalH: sImgRowH } = await layoutPhotos(imgs, cw, SIMG_GAP);
 
   let contentH = 28;
   contentH += 46 + 72;                                           // tag + gap
@@ -920,10 +915,10 @@ async function renderMagazine(d, imgs) {
     y = y0 + enLines.length * EN_LH;
   }
 
-  // 主圖：第一張附圖等比縮放、置中、不裁切，大小由 photoSize 決定（2026-12-29 前是高度上限 300，直圖會太小）
+  // 主圖：第一張附圖等比縮放、置中、不裁切，大小由 photoPct 決定（2026-12-29 前是高度上限 300，直圖會太小）
   if (imgs.length > 0) {
     const y0 = y + 24;
-    const { items: [hero] } = await layoutPhotos(imgs.slice(0, 1), MG_INNER, 0, 300);
+    const { items: [hero] } = await layoutPhotos(imgs.slice(0, 1), MG_INNER, 0);
     ops.push(ctx => {
       ctx.drawImage(hero.bmp, MG_PX + hero.dx, y0, hero.w, hero.h);
       hero.bmp.close();
@@ -1057,7 +1052,7 @@ async function renderMagazine(d, imgs) {
 
   // 第 2 張以後的附圖：每列 2 張
   if (imgs.length > 1) {
-    const { items, totalH } = await layoutPhotos(imgs.slice(1), MG_INNER, 12, 420);
+    const { items, totalH } = await layoutPhotos(imgs.slice(1), MG_INNER, 12);
     const y0 = y + 26;
     ops.push(ctx => {
       for (const { bmp, w, h, dx, dy } of items) {
@@ -1112,7 +1107,7 @@ global.CardRenderer = {
   renderSummary:  renderSummary,
   renderMagazine: renderMagazine,
   canMagazine:    canMagazine,
-  setPhotoSize:   setPhotoSize,
+  setPhotoPct:    setPhotoPct,
   normalizeMagazine: normalizeMagazine,
   allText:       allTextOf,
   wrap:          wrap,
