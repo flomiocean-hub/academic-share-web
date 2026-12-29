@@ -146,6 +146,16 @@ textarea:focus, input[type="text"]:focus {
 #imageDropZone label { cursor: pointer; color: var(--gold); text-decoration: underline; font-weight: 500; }
 #imageDropZone input[type="file"] { display: none; }
 
+.doc-note { display: none; margin-top: 10px; padding: 10px 12px; font-size: 15px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 4px; background: var(--paper); }
+.doc-note.ok   { color: #065f46; border-color: rgba(5,150,105,0.35); background: rgba(5,150,105,0.06); }
+.doc-note.warn { color: #b42318; border-color: rgba(180,35,24,0.3); background: rgba(180,35,24,0.06); }
+#docBox { display: none; margin-top: 10px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.doc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; background: var(--cream); font-size: 15px; }
+.doc-head #docName { flex: 1 1 160px; font-weight: 500; overflow-wrap: anywhere; }
+.doc-head a, .doc-head button { background: none; border: 0; padding: 4px 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
+body.dragging-file #docFrame { pointer-events: none; }   /* 拖檔經過預覽框時，讓頁面收得到 */
+#docFrame { display: none; width: 100%; height: 520px; border: 0; background: #fff; }
+
 #imageThumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
 .thumb-item {
@@ -585,12 +595,12 @@ canvas { display: none; }
   <div class="panel">
     <div class="panel-header">
       <span class="step-badge">Step 1</span>
-      <h2>貼入文字 或 截圖</h2>
+      <h2>貼入文字、拖入 PDF 或截圖</h2>
     </div>
     <div class="panel-body">
       <label class="field-label">文章文字（選填）</label>
       <textarea id="rawText"
-        placeholder="將文章文字貼在這裡&#10;&#10;有截圖？直接拖入下方，Claude 會讀取圖中所有文字、表格、圖片。"
+        placeholder="將文章文字貼在這裡&#10;&#10;有 PDF、文字檔或截圖？直接拖進來，Claude 會讀取圖中所有文字、表格、圖片。"
         rows="8"
         oninput="updateAnalyzeBtn()"></textarea>
 
@@ -598,10 +608,11 @@ canvas { display: none; }
         ondragover="onDragOver(event)"
         ondragleave="onDragLeave(event)"
         ondrop="onDrop(event)">
-        <p>📸 拖曳截圖到這裡（文字 + 表格 + 圖片 全部能讀）</p>
+        <p>📄 拖曳 PDF、文字檔（txt）或截圖到這裡</p>
         <p>或在此區域按 <kbd>Ctrl+V</kbd> 貼上截圖</p>
-        <p>或 <label>點擊選擇圖片<input type="file" id="fileInput" accept="image/*" multiple onchange="handleFiles(this.files)"></label></p>
+        <p>或 <label>點擊選擇檔案<input type="file" id="fileInput" accept="image/*,.pdf,application/pdf,.txt,.md,text/plain" multiple onchange="handleFiles(this.files); this.value=''"></label></p>
       </div>
+      <div class="doc-note" id="docNote" role="status"></div>
       <div id="imageThumbs"></div>
       <div id="imageWarn" style="display:none;margin-top:8px;padding:8px 10px;font-size:15px;line-height:1.6;color:#b42318;background:rgba(180,35,24,0.06);border:1px solid rgba(180,35,24,0.3);border-radius:4px;"></div>
 
@@ -609,6 +620,14 @@ canvas { display: none; }
         <div class="spinner" id="spinner"></div>
         <span id="analyzeBtnText">AI 自動解析</span>
       </button>
+      <div id="docBox">
+        <div class="doc-head">
+          <span id="docName"></span>
+          <button type="button" id="docRefsBtn" style="display:none" onclick="DocImport.restoreRefs()">加回參考文獻</button>
+          <a id="docOpen" target="_blank" rel="noopener">新分頁開啟</a>
+        </div>
+        <iframe id="docFrame" title="原檔預覽"></iframe>
+      </div>
     </div>
   </div>
 
@@ -754,7 +773,7 @@ canvas { display: none; }
           <div class="quick-step-num">1</div>
           <div class="quick-step-icon">📋</div>
           <h4>貼入文章</h4>
-          <p>將文章文字貼入左側輸入框，或直接拖入截圖，Claude AI 自動解析所有內容。</p>
+          <p>將文章文字貼入左側輸入框，或直接拖入 PDF、文字檔、截圖，Claude AI 自動解析所有內容。</p>
         </div>
         <div class="quick-step">
           <div class="quick-step-num">2</div>
@@ -806,7 +825,7 @@ canvas { display: none; }
           <div class="step-num">1</div>
           <div class="step-body">
             <h4>貼入文章內容</h4>
-            <p>切換到「✏️ 分享」頁籤。將文章全文複製後貼入上方文字框。如有截圖，可直接拖曳或 Ctrl+V 貼入截圖區，AI 會同時讀取圖中文字與圖片。</p>
+            <p>切換到「✏️ 分享」頁籤。將文章全文複製後貼入上方文字框。PDF 與 txt 檔可直接拖進來，文字會自動填入，原檔不會上傳。如有截圖，可直接拖曳或 Ctrl+V 貼入截圖區，AI 會同時讀取圖中文字與圖片。</p>
             <div class="step-tip">截圖張數不限，字卡上每列排 2 張。照片太多超過大小上限時會提示你減少張數。文字 + 圖片可同時使用。</div>
           </div>
         </div>
@@ -906,6 +925,7 @@ canvas { display: none; }
 
 <script src="config.js?v=14"></script>
 <script src="card-renderer.js?v=21"></script>
+<script src="doc-import.js?v=1"></script>
 <script>
 'use strict';
 
@@ -1258,7 +1278,7 @@ function absorbI18n(buffer) {
 function updateAnalyzeBtn() {
   const hasText   = document.getElementById('rawText').value.trim().length > 0;
   const hasImages = images.length > 0;
-  document.getElementById('analyzeBtn').disabled = (!hasText && !hasImages) || imagesBlocked();
+  document.getElementById('analyzeBtn').disabled = (!hasText && !hasImages) || imagesBlocked() || DocImport.isBusy() || analyzing;
 }
 
 /* ── Image handling ── */
@@ -1278,7 +1298,7 @@ document.addEventListener('paste', e => {
 });
 
 function handleFiles(files) {
-  Array.from(files).forEach(addImageFile);
+  DocImport.handle(files, addImageFile, analyzing);
 }
 
 function encodeImage(file, { max, q }) {
@@ -1359,7 +1379,9 @@ function renderThumbs() {
 /* ── AI Analyze ── */
 const FIELDS_ALL = ['titleZh','source','date','abstract','keyPoints','editorial','titleOrig','url'];
 
+let analyzing = false;                    // 解析中鎖住按鈕與檔案匯入，避免兩篇的結果混在一起
 function setAnalyzing(on) {
+  analyzing = on;
   document.getElementById('analyzeBtn').disabled = on || imagesBlocked();
   document.getElementById('spinner').style.display = on ? 'block' : 'none';
   document.getElementById('analyzeBtnText').textContent = on ? '解析中…' : '重新解析';
@@ -1722,7 +1744,7 @@ function resetToFilledFields() {
 
 async function analyzeContent() {
   if (!document.getElementById('rawText').value.trim() && images.length === 0) return;
-  if (imagesBlocked()) return;
+  if (analyzing || imagesBlocked() || DocImport.isBusy()) return;
   setAnalyzing(true);
   setSkeleton(true);
   setProgress(5, '連接 Claude API…');
@@ -1744,6 +1766,7 @@ async function analyzeContent() {
     });
 
     tryFill(full);
+    DocImport.fillUrl(lastSource.text);
     const absorbed = absorbI18n(full);
     setSkeleton(false);
     if (absorbed < 0) {
@@ -2128,6 +2151,7 @@ function showStatus(msg, type='info') {
 }
 
 function clearAll() {
+  DocImport.clear();
   document.getElementById('rawText').value = '';
   images = []; _imgTier = 0; _imgGen++;
   renderThumbs();
