@@ -976,7 +976,8 @@ const LANG_META = {
   vi: { label:'越南文', tab:'越',   sec:14, name:'越南文' },
   id: { label:'印尼文', tab:'印尼', sec:10, name:'印尼文' },
   ja: { label:'日文',   tab:'日',   sec:11, name:'日文' },
-  th: { label:'泰文',   tab:'泰',   sec:23, name:'泰文' },
+  // 2026-12-29：Haiku 兩次都把「台灣新創」譯成「泰國新創」，並把台灣大學譯成別校，改用 Sonnet
+  th: { label:'泰文',   tab:'泰',   sec:23, name:'泰文', forceTier:'analyze' },
   ms: { label:'馬來文', tab:'馬來', sec:11, note:'馬來西亞、汶萊', name:'馬來文（馬來西亞、汶萊通用）' },
   my: { label:'緬甸文', tab:'緬',   sec:31, name:'緬甸文' },
   lo: { label:'寮文',   tab:'寮',   sec:73, name:'寮文' },
