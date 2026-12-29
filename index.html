@@ -326,6 +326,9 @@ a.btn { text-decoration: none; }
 .preview-tools .lang-tabs { margin: 0 auto 0 0; align-items: center; }
 .preview-note  { font-size: 15px; color: var(--sage); }
 .preview-card-header .lang-tabs { margin: 0; }
+#photoSizeToggle { align-items: center; }
+#photoSizeToggle[hidden] { display: none; }
+#photoSizeToggle .lang-tab { padding: 9px 16px; font-size: 18px; }
 #previewTabs .lang-tab { padding: 9px 20px; font-size: 18px; }
 canvas { display: none; }
 
@@ -720,6 +723,12 @@ canvas { display: none; }
           <button type="button" class="lang-tab active" data-card="summary" aria-pressed="true"  onclick="showPreviewCard('summary')">📱 摘要字卡</button>
           <button type="button" class="lang-tab"        data-card="full"    aria-pressed="false" onclick="showPreviewCard('full')">📄 全文版</button>
         </div>
+        <div class="lang-tabs" id="photoSizeToggle" role="group" aria-label="圖片大小" hidden>
+          <span>圖片大小</span>
+          <button type="button" class="lang-tab" data-size="S" onclick="setPhotoSize('S')">小</button>
+          <button type="button" class="lang-tab" data-size="M" onclick="setPhotoSize('M')">中</button>
+          <button type="button" class="lang-tab" data-size="L" onclick="setPhotoSize('L')">大</button>
+        </div>
         <span class="preview-note">傳送時兩張都會送出</span>
       </div>
       <div class="preview-pane" data-card="summary">
@@ -826,7 +835,7 @@ canvas { display: none; }
           <div class="step-body">
             <h4>貼入文章內容</h4>
             <p>切換到「✏️ 分享」頁籤。將文章全文複製後貼入上方文字框。PDF 與 txt 檔可直接拖進來，文字會自動填入，原檔不會上傳。如有截圖，可直接拖曳或 Ctrl+V 貼入截圖區，AI 會同時讀取圖中文字與圖片。</p>
-            <div class="step-tip">截圖張數不限，字卡上每列排 2 張。照片太多超過大小上限時會提示你減少張數。文字 + 圖片可同時使用。</div>
+            <div class="step-tip">截圖張數不限，字卡上每列排 2 張；字卡預覽上方可選圖片「小／中／大」。照片太多超過大小上限時會提示你減少張數。文字 + 圖片可同時使用。</div>
           </div>
         </div>
         <div class="step-item">
@@ -924,7 +933,7 @@ canvas { display: none; }
 <canvas id="canvas" width="1080" height="1350"></canvas>
 
 <script src="config.js?v=14"></script>
-<script src="card-renderer.js?v=21"></script>
+<script src="card-renderer.js?v=22"></script>
 <script src="doc-import.js?v=1"></script>
 <script>
 'use strict';
@@ -1828,7 +1837,9 @@ function getData(lang) {
 }
 
 /* ── JPEG: generate both ── */
+let _genSeq = 0;                           // 連按大小／樣式時，只有最後一次的結果可以換上
 async function generateJpeg(opts) {
+  const my = ++_genSeq;
   // 原文核對還在跑就先等，確保畫出來（與送出去）的是核對過的版本
   // （按鈕在核對中已鎖住；這裡擋的是切語言、切樣式等程式觸發的重畫，進度看常駐的核對提示）
   if (factCheck && factCheck.promise) await factCheck.promise;
@@ -1848,6 +1859,8 @@ async function generateJpeg(opts) {
     console.error(e);
     return;
   }
+  if (my !== _genSeq) return;
+  renderPhotoSizeToggle();
   _exportSummaryJpeg(summary,     `${base}_${tag}_摘要.jpg`);
   _exportFullJpeg(full.canvas,    `${base}_${tag}_全文.jpg`);
   _showPreviewReady(opts && opts.noScroll);
@@ -1891,6 +1904,31 @@ async function setFullStyle(style) {
   renderFullStyleToggle();
   if (!document.getElementById('previewSection').classList.contains('show')) return;
   // 兩張一起重畫（不只全文版），確保摘要卡與全文卡永遠來自同一份欄位內容
+  await generateJpeg({ noScroll: true });
+}
+
+/* ── 圖片大小：小／中（預設）／大，摘要卡與全文卡一起套用；沒有附圖時不顯示 ── */
+const PHOTO_SIZE_KEY = 'academic_share_photo_size';
+let photoSize = 'M';
+try { const s = localStorage.getItem(PHOTO_SIZE_KEY); if (['S', 'M', 'L'].includes(s)) photoSize = s; } catch {}
+CardRenderer.setPhotoSize(photoSize);
+
+function renderPhotoSizeToggle() {
+  document.getElementById('photoSizeToggle').hidden = images.length === 0;
+  document.querySelectorAll('#photoSizeToggle .lang-tab').forEach(b => {
+    const on = b.dataset.size === photoSize;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
+  });
+}
+
+async function setPhotoSize(size) {
+  if (size === photoSize) return;
+  photoSize = size;
+  CardRenderer.setPhotoSize(size);
+  try { localStorage.setItem(PHOTO_SIZE_KEY, size); } catch {}
+  renderPhotoSizeToggle();
+  if (!document.getElementById('previewSection').classList.contains('show')) return;
   await generateJpeg({ noScroll: true });
 }
 

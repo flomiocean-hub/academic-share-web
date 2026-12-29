@@ -225,7 +225,16 @@ function drawText(ctx, text, x, y, maxW, size, color, bold=false, lhMult=1.65) {
 const MAX_CANVAS_PIXELS = 16777216;
 function cardScale(w, h) { return Math.min(4 / 3, Math.sqrt(MAX_CANVAS_PIXELS / (w * h))); }
 
-async function layoutPhotos(imgs, innerW, gap, maxH) {
+/* 圖片大小（分享頁「圖片大小」按鈕）。以寬度為準，直圖才不會被高度上限縮得很窄（2026-12-29 使用者反應）。
+   單張：S 50%、M 80%、L 100% 內文寬；M 時橫圖維持滿版，免得比原本還小。
+   兩張並排：S 用原本的高度上限，M／L 填滿各自的半欄。
+   任何大小都不裁切；高度最多為可用寬度的 1.8 倍，避免長截圖把字卡撐得太長。 */
+const PHOTO_PCT = { S: 0.5, M: 0.8, L: 1 };
+const PHOTO_MAX_RATIO = 1.8;
+let photoSize = 'M';
+function setPhotoSize(s) { if (PHOTO_PCT[s]) photoSize = s; }
+
+async function layoutPhotos(imgs, innerW, gap, smallMaxH) {
   const items = [];
   const halfW = Math.floor((innerW - gap) / 2);
   let dy = 0;
@@ -235,7 +244,10 @@ async function layoutPhotos(imgs, innerW, gap, maxH) {
     const rowItems = [];
     for (const img of row) {
       const b = await createImageBitmap(img.file);
-      const sc = Math.min(cellW / b.width, maxH / b.height);
+      let w = cellW, maxH = cellW * PHOTO_MAX_RATIO;
+      if (imgs.length === 1) w = (photoSize === 'M' && b.width >= b.height) ? cellW : cellW * PHOTO_PCT[photoSize];
+      else if (photoSize === 'S') maxH = smallMaxH;
+      const sc = Math.min(w / b.width, maxH / b.height);
       rowItems.push({ bmp: b, w: Math.round(b.width * sc), h: Math.round(b.height * sc) });
     }
     if (row.length === 1) {
@@ -908,11 +920,10 @@ async function renderMagazine(d, imgs) {
     y = y0 + enLines.length * EN_LH;
   }
 
-  // 主圖：第一張附圖等比縮小、置中、不裁切（高度上限 HERO_MAX_H），
-  // 讓整張圖看得到，下面的一句話重點也能進到第一屏（2026-12-17 原本滿版 380 高 cover 裁切，圖佔滿畫面又被切掉）
+  // 主圖：第一張附圖等比縮放、置中、不裁切，大小由 photoSize 決定（2026-12-29 前是高度上限 300，直圖會太小）
   if (imgs.length > 0) {
-    const HERO_MAX_H = 300, y0 = y + 24;
-    const { items: [hero] } = await layoutPhotos(imgs.slice(0, 1), MG_INNER, 0, HERO_MAX_H);
+    const y0 = y + 24;
+    const { items: [hero] } = await layoutPhotos(imgs.slice(0, 1), MG_INNER, 0, 300);
     ops.push(ctx => {
       ctx.drawImage(hero.bmp, MG_PX + hero.dx, y0, hero.w, hero.h);
       hero.bmp.close();
@@ -1101,6 +1112,7 @@ global.CardRenderer = {
   renderSummary:  renderSummary,
   renderMagazine: renderMagazine,
   canMagazine:    canMagazine,
+  setPhotoSize:   setPhotoSize,
   normalizeMagazine: normalizeMagazine,
   allText:       allTextOf,
   wrap:          wrap,
