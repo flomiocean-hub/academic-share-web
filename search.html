@@ -16,7 +16,7 @@
   --gold-lt:#E8D5A3;
   --paper:  #F5F0E8;
   --cream:  #EDE7DB;
-  --sage:   #6B7C6E;
+  --sage:   #526056;
   --border: #D4C5A0;
   --white:  #FFFFFF;
   --shadow: rgba(26,26,46,0.10);
@@ -29,7 +29,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   min-height: 100vh;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 /* ── Header ── */
@@ -46,8 +46,8 @@ header {
   z-index: 100;
 }
 .logo-bar { width: 4px; height: 28px; background: var(--gold); border-radius: 2px; }
-header h1 { font-family: 'Noto Serif TC', serif; font-size: 18px; color: var(--gold-lt); letter-spacing: 0.05em; }
-header a  { margin-left: auto; font-size: 12px; color: var(--gold); text-decoration: none; opacity: 0.8; }
+header h1 { font-family: 'Noto Serif TC', serif; font-size: 20px; color: var(--gold-lt); letter-spacing: 0.05em; }
+header a  { margin-left: auto; font-size: 15px; color: var(--gold); text-decoration: none; opacity: 0.8; }
 header a:hover { opacity: 1; }
 
 /* ── Search Bar ── */
@@ -76,7 +76,7 @@ header a:hover { opacity: 1; }
   border-radius: 8px;
   padding: 12px 16px 12px 44px;
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 15px;
+  font-size: 17px;
   color: var(--gold-lt);
   outline: none;
   transition: border-color 0.2s;
@@ -88,7 +88,7 @@ header a:hover { opacity: 1; }
   left: 14px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 18px;
+  font-size: 20px;
   pointer-events: none;
 }
 
@@ -106,7 +106,7 @@ header a:hover { opacity: 1; }
   border-radius: 6px;
   padding: 8px 12px;
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--gold-lt);
   outline: none;
   cursor: pointer;
@@ -123,7 +123,7 @@ header a:hover { opacity: 1; }
   background: transparent;
   color: rgba(232,213,163,0.6);
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s;
@@ -132,7 +132,7 @@ header a:hover { opacity: 1; }
 .mode-btn:not(.active):hover { border-color: var(--gold); color: var(--gold-lt); }
 
 .result-count {
-  font-size: 12px;
+  font-size: 15px;
   color: rgba(232,213,163,0.45);
   white-space: nowrap;
 }
@@ -144,7 +144,7 @@ header a:hover { opacity: 1; }
   border: none;
   border-radius: 6px;
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   transition: background 0.15s;
@@ -160,8 +160,8 @@ header a:hover { opacity: 1; }
   padding: 24px 32px 48px;
 }
 
-.loading { text-align: center; padding: 60px 0; color: var(--sage); font-size: 14px; }
-.empty   { text-align: center; padding: 60px 0; color: var(--sage); font-size: 14px; }
+.loading { text-align: center; padding: 60px 0; color: var(--sage); font-size: 16px; }
+.empty   { text-align: center; padding: 60px 0; color: var(--sage); font-size: 16px; }
 
 .results-grid {
   display: grid;
@@ -185,7 +185,7 @@ header a:hover { opacity: 1; }
 .card-top { display: flex; align-items: center; gap: 8px; }
 
 .mode-badge {
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
   padding: 3px 8px;
   border-radius: 100px;
@@ -195,19 +195,19 @@ header a:hover { opacity: 1; }
 .mode-badge.summary { background: rgba(201,168,76,0.15); color: #8A6D20; border: 1px solid rgba(201,168,76,0.3); }
 .mode-badge.full    { background: rgba(26,26,46,0.08);   color: var(--ink); border: 1px solid var(--border); }
 
-.card-date   { font-size: 11px; color: var(--sage); margin-left: auto; white-space: nowrap; }
-.card-source { font-size: 12px; color: var(--gold); font-weight: 700; letter-spacing: 0.03em; }
+.card-date   { font-size: 14px; color: var(--sage); margin-left: auto; white-space: nowrap; }
+.card-source { font-size: 15px; color: var(--gold); font-weight: 700; letter-spacing: 0.03em; }
 
 .card-title {
   font-family: 'Noto Serif TC', serif;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--ink);
   line-height: 1.5;
 }
 
 .card-body {
-  font-size: 12px;
+  font-size: 15px;
   color: var(--sage);
   line-height: 1.75;
   display: -webkit-box;
@@ -219,7 +219,7 @@ header a:hover { opacity: 1; }
 .card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 
 .card-link {
-  font-size: 11px;
+  font-size: 14px;
   color: var(--gold);
   text-decoration: none;
   white-space: nowrap;
@@ -230,7 +230,7 @@ header a:hover { opacity: 1; }
 .card-link:hover { text-decoration: underline; }
 
 .card-orig {
-  font-size: 11px;
+  font-size: 14px;
   color: #B0A28A;
   font-style: italic;
   line-height: 1.4;
@@ -260,7 +260,7 @@ header a:hover { opacity: 1; }
 .modal-box {
   background: var(--white);
   border-radius: 12px;
-  max-width: 580px; width: 100%;
+  max-width: 800px; width: 100%;
   max-height: 92vh; overflow-y: auto;
   box-shadow: 0 20px 60px rgba(0,0,0,0.5);
 }
@@ -270,22 +270,22 @@ header a:hover { opacity: 1; }
   display: flex; align-items: center; justify-content: space-between;
   border-radius: 12px 12px 0 0;
   border-bottom: 2px solid var(--gold);
-  position: sticky; top: 0;
+  position: sticky; top: 0; z-index: 1;
 }
-.modal-header span { font-family: 'Noto Serif TC', serif; font-size: 14px; color: var(--gold-lt); }
+.modal-header span { font-family: 'Noto Serif TC', serif; font-size: 16px; color: var(--gold-lt); }
 .modal-close { background: none; border: none; color: rgba(232,213,163,0.5); font-size: 20px; cursor: pointer; padding: 0 6px; line-height: 1; border-radius: 4px; }
 .modal-close:hover { color: var(--gold); }
 .modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
-.modal-source { font-size: 12px; font-weight: 700; color: var(--gold); letter-spacing: 0.03em; }
-.modal-title-text { font-family: 'Noto Serif TC', serif; font-size: 17px; color: var(--ink); line-height: 1.55; margin-top: 4px; }
-.modal-orig-text { font-size: 11px; color: var(--sage); font-style: italic; margin-top: 3px; }
+.modal-source { font-size: 15px; font-weight: 700; color: var(--gold); letter-spacing: 0.03em; }
+.modal-title-text { font-family: 'Noto Serif TC', serif; font-size: 19px; color: var(--ink); line-height: 1.55; margin-top: 4px; }
+.modal-orig-text { font-size: 14px; color: var(--sage); font-style: italic; margin-top: 3px; }
 #modal-preview { text-align: center; background: var(--paper); border-radius: 8px; padding: 14px; min-height: 80px; display: flex; align-items: center; justify-content: center; }
-#modal-loading { color: var(--sage); font-size: 13px; }
+#modal-loading { color: var(--sage); font-size: 16px; }
 #modal-img { max-width: 100%; border-radius: 6px; border: 1px solid var(--border); display: none; }
 .modal-actions { display: flex; gap: 10px; }
 .modal-btn {
   flex: 1; padding: 11px; border-radius: 8px; border: none;
-  font-family: 'Noto Sans TC', sans-serif; font-size: 14px; font-weight: 500;
+  font-family: 'Noto Sans TC', sans-serif; font-size: 16px; font-weight: 500;
   cursor: pointer; transition: opacity 0.2s, background 0.2s;
 }
 .modal-btn:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -293,7 +293,7 @@ header a:hover { opacity: 1; }
 .modal-btn-gold:hover:not(:disabled) { background: #b8973b; }
 .modal-btn-outline { background: var(--cream); color: var(--sage); border: 1px solid var(--border); }
 .modal-btn-outline:hover { background: var(--border); }
-#modal-status { font-size: 12px; text-align: center; min-height: 16px; }
+#modal-status { font-size: 15px; text-align: center; min-height: 16px; }
 #modal-status.ok   { color: #059669; }
 #modal-status.err  { color: #DC2626; }
 #modal-status.info { color: #8a6d20; }
@@ -304,14 +304,14 @@ header a:hover { opacity: 1; }
   min-width: 36px; height: 36px; padding: 0 12px;
   border-radius: 6px; border: 1px solid var(--border);
   background: var(--white); color: var(--ink);
-  font-family: 'Noto Sans TC', sans-serif; font-size: 13px;
+  font-family: 'Noto Sans TC', sans-serif; font-size: 16px;
   cursor: pointer; transition: all 0.15s;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .page-btn.active { background: var(--ink); color: var(--gold-lt); border-color: var(--ink); font-weight: 700; }
 .page-btn:hover:not(.active):not([disabled]) { border-color: var(--gold); color: var(--gold); }
 .page-btn[disabled] { opacity: 0.35; cursor: not-allowed; }
-.page-info { font-size: 12px; color: var(--sage); padding: 0 6px; white-space: nowrap; }
+.page-info { font-size: 15px; color: var(--sage); padding: 0 6px; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -333,7 +333,7 @@ header a:hover { opacity: 1; }
         <option value="">所有來源</option>
       </select>
       <input type="date" id="fFrom" title="開始日期">
-      <span style="color:rgba(232,213,163,0.4);font-size:12px;">至</span>
+      <span style="color:rgba(232,213,163,0.4);font-size:15px;">至</span>
       <input type="date" id="fTo" title="結束日期">
       <button class="search-btn" onclick="doSearch()">🔍 查詢</button>
       <span class="result-count" id="resultCount"></span>
@@ -346,7 +346,7 @@ header a:hover { opacity: 1; }
   <div class="pagination" id="pagination"></div>
 </div>
 
-<script src="card-renderer.js?v=20"></script>
+<script src="card-renderer.js?v=21"></script>
 <script>
 'use strict';
 
@@ -522,7 +522,7 @@ function renderCurrentPage() {
       ${body ? `<div class="card-body">${body.replace(/\n/g,'<br>')}</div>` : ''}
       <div class="card-footer">
         ${urlHtml}
-        <span style="font-size:11px;color:#B0A28A;">${date}</span>
+        <span style="font-size:14px;color:#B0A28A;">${date}</span>
       </div>
     </div>`;
   }).join('')}</div>`;
@@ -686,14 +686,14 @@ async function modalSendLine() {
         <div class="modal-source" id="modal-source"></div>
         <div class="modal-title-text" id="modal-title"></div>
         <div class="modal-orig-text" id="modal-orig"></div>
-        <div style="font-size:11px;color:var(--sage);margin-top:4px;" id="modal-date-text"></div>
+        <div style="font-size:14px;color:var(--sage);margin-top:4px;" id="modal-date-text"></div>
       </div>
       <div id="modal-preview">
-        <div id="modal-loading" style="text-align:center;padding:24px;color:var(--sage);font-size:13px;">🎨 產生兩張 JPEG 中…</div>
+        <div id="modal-loading" style="text-align:center;padding:24px;color:var(--sage);font-size:16px;">🎨 產生兩張 JPEG 中…</div>
         <div id="modal-dual" style="display:none;">
-          <div style="font-size:11px;color:var(--sage);font-weight:700;margin-bottom:6px;">📱 摘要字卡</div>
+          <div style="font-size:14px;color:var(--sage);font-weight:700;margin-bottom:6px;">📱 摘要字卡</div>
           <img id="modal-img-summary" alt="摘要字卡" style="max-width:100%;border-radius:6px;border:1px solid var(--border);display:block;margin-bottom:14px;">
-          <div style="font-size:11px;color:var(--sage);font-weight:700;margin-bottom:6px;">📄 全文版</div>
+          <div style="font-size:14px;color:var(--sage);font-weight:700;margin-bottom:6px;">📄 全文版</div>
           <img id="modal-img-full" alt="全文版" style="max-width:100%;border-radius:6px;border:1px solid var(--border);display:block;">
         </div>
       </div>

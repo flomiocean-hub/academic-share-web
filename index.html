@@ -16,7 +16,7 @@
   --gold-lt: #E8D5A3;
   --paper:   #F5F0E8;
   --cream:   #F0EBE0;
-  --sage:    #6B7C6E;
+  --sage:    #526056;
   --border:  #D4C5A0;
   --shadow:  rgba(26,26,46,0.10);
   --green:   #059669;
@@ -30,7 +30,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   min-height: 100vh;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.6;
 }
 
@@ -51,12 +51,12 @@ header {
 
 header h1 {
   font-family: 'Noto Serif TC', serif;
-  font-size: 18px;
+  font-size: 20px;
   color: var(--gold-lt);
   letter-spacing: 0.05em;
 }
 
-header a  { margin-left: auto; font-size: 12px; color: var(--gold); text-decoration: none; opacity: 0.8; }
+header a  { margin-left: auto; font-size: 15px; color: var(--gold); text-decoration: none; opacity: 0.8; }
 header a:hover { opacity: 1; }
 
 .main-wrap {
@@ -89,18 +89,18 @@ header a:hover { opacity: 1; }
 .panel-header .step-badge {
   background: var(--gold);
   color: var(--ink);
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 100px;
 }
 
-.panel-header h2 { font-size: 13px; font-weight: 500; color: var(--gold-lt); }
+.panel-header h2 { font-size: 16px; font-weight: 500; color: var(--gold-lt); }
 .panel-body { padding: 16px; }
 
 label.field-label {
   display: block;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--sage);
   text-transform: uppercase;
@@ -111,7 +111,7 @@ label.field-label {
 textarea, input[type="text"] {
   width: 100%;
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--border);
@@ -128,7 +128,7 @@ textarea:focus, input[type="text"]:focus {
   background: var(--white);
 }
 
-#rawText { min-height: 200px; font-size: 13px; }
+#rawText { min-height: 200px; font-size: 16px; }
 
 #imageDropZone {
   border: 2px dashed var(--border);
@@ -142,7 +142,7 @@ textarea:focus, input[type="text"]:focus {
 }
 
 #imageDropZone.drag-over { border-color: var(--gold); background: rgba(201,168,76,0.06); }
-#imageDropZone p { font-size: 12px; color: var(--sage); line-height: 1.8; }
+#imageDropZone p { font-size: 15px; color: var(--sage); line-height: 1.8; }
 #imageDropZone label { cursor: pointer; color: var(--gold); text-decoration: underline; font-weight: 500; }
 #imageDropZone input[type="file"] { display: none; }
 
@@ -164,7 +164,7 @@ textarea:focus, input[type="text"]:focus {
   border-radius: 50%;
   background: rgba(26,26,46,0.75);
   color: #fff; border: none; cursor: pointer;
-  font-size: 10px;
+  font-size: 13px;
   display: flex; align-items: center; justify-content: center;
 }
 
@@ -177,7 +177,7 @@ textarea:focus, input[type="text"]:focus {
   border: none;
   border-radius: var(--radius);
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   cursor: pointer;
   display: flex;
@@ -204,7 +204,7 @@ textarea:focus, input[type="text"]:focus {
 /* ── Right Panel ── */
 .progress-wrap { height: 3px; background: var(--border); border-radius: 100px; margin-bottom: 14px; overflow: hidden; }
 .progress-bar  { height: 100%; background: var(--gold); border-radius: 100px; transition: width 0.4s ease; width: 0; }
-.progress-label { font-size: 11px; color: var(--sage); margin-bottom: 10px; min-height: 16px; }
+.progress-label { font-size: 14px; color: var(--sage); margin-bottom: 10px; min-height: 16px; }
 .field-row { margin-bottom: 12px; }
 .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 input[type="text"].field { min-height: 38px; }
@@ -228,7 +228,7 @@ input[type="text"].field { min-height: 38px; }
   color: rgba(232,213,163,0.6);
   border: none;
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s;
@@ -256,7 +256,7 @@ input[type="text"].field { min-height: 38px; }
   padding: 10px 22px;
   border-radius: var(--radius);
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   border: none;
   cursor: pointer;
@@ -266,6 +266,7 @@ input[type="text"].field { min-height: 38px; }
   gap: 6px;
 }
 
+a.btn { text-decoration: none; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-primary { background: rgba(255,255,255,0.08); color: var(--gold-lt); border: 1px solid rgba(201,168,76,0.35); }
 .btn-primary:hover:not(:disabled) { background: rgba(255,255,255,0.14); }
@@ -274,13 +275,13 @@ input[type="text"].field { min-height: 38px; }
 .btn-outline { background: transparent; color: rgba(232,213,163,0.5); border: 1px solid rgba(201,168,76,0.2); }
 .btn-outline:hover:not(:disabled) { background: rgba(255,255,255,0.06); color: var(--gold-lt); }
 
-.status-msg { font-size: 13px; padding: 6px 12px; border-radius: 4px; margin-left: auto; display: none; }
+.status-msg { font-size: 16px; padding: 6px 12px; border-radius: 4px; margin-left: auto; display: none; }
 .status-msg.show { display: block; }
 .status-msg.ok   { background: rgba(5,150,105,0.2); color: #34D399; }
 .status-msg.err  { background: rgba(220,38,38,0.2); color: #F87171; }
 .status-msg.info { background: rgba(201,168,76,0.2); color: var(--gold-lt); }
 /* AI 原文核對結果：常駐顯示到下一次解析，不像 status-msg 會自動消失 */
-.check-note { display: none; font-size: 13px; line-height: 1.6; padding: 8px 12px; border-radius: 4px; margin: 8px 0 12px; }
+.check-note { display: none; font-size: 16px; line-height: 1.6; padding: 8px 12px; border-radius: 4px; margin: 8px 0 12px; }
 .check-note.show { display: block; }
 .check-note.pending { background: rgba(148,163,184,0.15); color: #CBD5E1; }
 .check-note.ok      { background: rgba(5,150,105,0.2); color: #34D399; }
@@ -291,11 +292,8 @@ input[type="text"].field { min-height: 38px; }
 
 /* ── JPEG Preview ── */
 .preview-wrap { max-width: 1400px; margin: 0 auto; padding: 0 24px 32px; }
-#previewSection { display: none; }
+#previewSection { display: none; scroll-margin-top: 72px; } /* 捲到預覽時別被固定頁首遮住切換鈕 */
 #previewSection.show { display: block; }
-.preview-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-@media (max-width: 900px) { .preview-dual { grid-template-columns: 1fr; } }
-
 .preview-card {
   background: var(--white);
   border: 1px solid var(--border);
@@ -308,12 +306,17 @@ input[type="text"].field { min-height: 38px; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  flex-wrap: wrap; gap: 8px 14px;
+  max-width: 720px; margin: 0 auto 14px;
 }
 
-.preview-card-header h3 { font-size: 14px; font-weight: 500; color: var(--sage); }
-
-#previewImg { max-width: 100%; border: 1px solid var(--border); border-radius: 4px; display: block; }
+/* 預覽寬度約 720px：字夠大、一行又不會太長 */
+.preview-img   { width: 100%; max-width: 720px; margin: 0 auto; border: 1px solid var(--border); border-radius: 4px; display: block; }
+.preview-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; max-width: 720px; margin: 0 auto 14px; }
+.preview-tools .lang-tabs { margin: 0 auto 0 0; align-items: center; }
+.preview-note  { font-size: 15px; color: var(--sage); }
+.preview-card-header .lang-tabs { margin: 0; }
+#previewTabs .lang-tab { padding: 9px 20px; font-size: 18px; }
 canvas { display: none; }
 
 /* ── 多語言 ── */
@@ -322,8 +325,8 @@ canvas { display: none; }
 .tier-row { display: flex; align-items: flex-start; gap: 10px; }
 .tier-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
 .tier-label {
-  flex: 0 0 84px; padding-top: 6px;
-  font-size: 11px; line-height: 1.3; letter-spacing: .02em;
+  flex: 0 0 110px; padding-top: 6px;
+  font-size: 14px; line-height: 1.3; letter-spacing: .02em;
   font-variant-numeric: tabular-nums; text-align: right; color: var(--sage);
 }
 .tier-label.t1 { color: #A08A4E; }
@@ -331,7 +334,7 @@ canvas { display: none; }
 .tier-label.t3 { color: #6E5A28; }
 .tier-label.t4 { color: #4A3C18; font-weight: 700; }
 .tier-label.fixed { color: #9AA0A8; }
-.tier-foot { font-size: 11px; color: var(--sage); line-height: 1.6; margin-top: 3px; padding-left: 94px; }
+.tier-foot { font-size: 14px; color: var(--sage); line-height: 1.6; margin-top: 3px; padding-left: 120px; }
 .tier-foot b { color: #8A7237; }
 
 /* 顏色由淺至深 = 由快至慢 */
@@ -356,26 +359,26 @@ canvas { display: none; }
   padding: 14px; margin-bottom: 16px;
   background: var(--cream); border: 1px solid var(--border); border-radius: var(--radius);
 }
-.translate-hint { font-size: 12px; color: var(--sage); margin-bottom: 8px; }
+.translate-hint { font-size: 15px; color: var(--sage); margin-bottom: 8px; }
 .translate-row .btn { white-space: nowrap; }
 .lang-chk {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 6px 12px; border: 1px solid var(--border); border-radius: 100px;
-  font-size: 13px; cursor: pointer; user-select: none; background: var(--white);
+  font-size: 16px; cursor: pointer; user-select: none; background: var(--white);
   transition: background .15s, border-color .15s;
 }
 .lang-chk:hover { border-color: var(--gold); }
 .lang-chk input { accent-color: var(--gold); cursor: pointer; }
 .lang-chk.on { background: rgba(201,168,76,0.12); border-color: var(--gold); font-weight: 500; }
 .lang-chk.locked { opacity: .55; cursor: default; }
-.lang-note { font-size: 11px; color: var(--sage); margin-left: 3px; font-weight: 400; }
+.lang-note { font-size: 14px; color: var(--sage); margin-left: 3px; font-weight: 400; }
 .lang-chk.on .lang-note { color: #8A7A50; }
 .lang-chk.warn-font { border-style: dashed; }
 
 .lang-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .lang-tab {
   padding: 5px 14px; border: 1px solid var(--border); border-radius: 100px;
-  background: transparent; font-size: 13px; cursor: pointer; color: var(--ink);
+  background: transparent; font-size: 16px; cursor: pointer; color: var(--ink);
   font-family: inherit; transition: background .15s, border-color .15s;
 }
 .lang-tab:hover:not(.active) { border-color: var(--gold); }
@@ -393,7 +396,7 @@ canvas { display: none; }
   background: transparent;
   color: rgba(232,213,163,0.6);
   font-family: 'Noto Sans TC', sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s;
@@ -403,6 +406,8 @@ canvas { display: none; }
   gap: 4px;
 }
 
+.tab-btn { white-space: nowrap; }
+@media (max-width: 640px) { .tab-nav { flex-wrap: wrap; } }
 .tab-btn.active { background: var(--gold); color: var(--ink); border-color: var(--gold); font-weight: 700; }
 .tab-btn:not(.active):hover { border-color: var(--gold); color: var(--gold-lt); }
 .tab-page { display: none; }
@@ -410,7 +415,7 @@ canvas { display: none; }
 
 /* ── History List ── */
 .history-wrap { max-width: 1400px; margin: 0 auto; padding: 20px 24px 32px; }
-.history-empty { text-align: center; padding: 60px 0; color: var(--sage); font-size: 14px; }
+.history-empty { text-align: center; padding: 60px 0; color: var(--sage); font-size: 16px; }
 
 .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
 
@@ -420,10 +425,10 @@ canvas { display: none; }
 .history-card-img.placeholder { display: flex; align-items: center; justify-content: center; font-size: 32px; color: var(--border); }
 .history-card-body { padding: 12px 14px; flex: 1; }
 
-.history-card-title { font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 4px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.history-card-meta { font-size: 11px; color: var(--sage); margin-bottom: 10px; }
+.history-card-title { font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 4px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.history-card-meta { font-size: 14px; color: var(--sage); margin-bottom: 10px; }
 .history-card-actions { display: flex; gap: 6px; padding: 0 14px 12px; }
-.history-card-actions .btn { flex: 1; padding: 7px 10px; font-size: 12px; justify-content: center; }
+.history-card-actions .btn { flex: 1; padding: 7px 10px; font-size: 15px; justify-content: center; }
 
 /* ── Manual ── */
 .manual-wrap { max-width: 960px; margin: 0 auto; padding: 28px 24px 56px; }
@@ -438,12 +443,12 @@ canvas { display: none; }
 }
 .manual-hero-icon { font-size: 48px; flex-shrink: 0; }
 .manual-hero h2 { font-family: 'Noto Serif TC', serif; font-size: 22px; color: var(--gold-lt); margin-bottom: 8px; }
-.manual-hero p  { font-size: 13px; color: rgba(232,213,163,0.65); line-height: 1.8; }
+.manual-hero p  { font-size: 16px; color: rgba(232,213,163,0.65); line-height: 1.8; }
 
 .manual-section { margin-bottom: 36px; }
 .manual-section-title {
   font-family: 'Noto Serif TC', serif;
-  font-size: 16px; font-weight: 700;
+  font-size: 18px; font-weight: 700;
   color: var(--ink);
   padding-bottom: 10px;
   border-bottom: 2px solid var(--gold);
@@ -465,13 +470,13 @@ canvas { display: none; }
   border-radius: 50%;
   background: var(--gold);
   color: var(--ink);
-  font-weight: 700; font-size: 13px;
+  font-weight: 700; font-size: 16px;
   display: flex; align-items: center; justify-content: center;
   margin: 0 auto 10px;
 }
 .quick-step-icon { font-size: 28px; margin-bottom: 8px; }
-.quick-step h4 { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
-.quick-step p  { font-size: 12px; color: var(--sage); line-height: 1.7; }
+.quick-step h4 { font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.quick-step p  { font-size: 15px; color: var(--sage); line-height: 1.7; }
 
 .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .mode-card {
@@ -483,17 +488,17 @@ canvas { display: none; }
 .mode-card.full    { background: var(--white); }
 .mode-card-badge {
   display: inline-block;
-  font-size: 11px; font-weight: 700;
+  font-size: 14px; font-weight: 700;
   padding: 3px 10px; border-radius: 100px;
   margin-bottom: 10px;
   letter-spacing: 0.04em;
 }
 .mode-card.summary .mode-card-badge { background: rgba(201,168,76,0.2); color: #8A6D20; border: 1px solid rgba(201,168,76,0.4); }
 .mode-card.full    .mode-card-badge { background: rgba(26,26,46,0.08); color: var(--ink); border: 1px solid var(--border); }
-.mode-card h4 { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
-.mode-card p  { font-size: 12px; color: var(--sage); line-height: 1.75; margin-bottom: 10px; }
+.mode-card h4 { font-size: 17px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+.mode-card p  { font-size: 15px; color: var(--sage); line-height: 1.75; margin-bottom: 10px; }
 .mode-card ul { padding-left: 16px; }
-.mode-card ul li { font-size: 12px; color: var(--sage); line-height: 1.8; }
+.mode-card ul li { font-size: 15px; color: var(--sage); line-height: 1.8; }
 
 .steps-list { display: flex; flex-direction: column; gap: 12px; }
 .step-item {
@@ -508,13 +513,13 @@ canvas { display: none; }
   border-radius: 50%;
   background: var(--ink);
   color: var(--gold);
-  font-weight: 700; font-size: 14px;
+  font-weight: 700; font-size: 16px;
   display: flex; align-items: center; justify-content: center;
 }
-.step-body h4 { font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
-.step-body p  { font-size: 12px; color: var(--sage); line-height: 1.75; }
+.step-body h4 { font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
+.step-body p  { font-size: 15px; color: var(--sage); line-height: 1.75; }
 .step-body .step-tip {
-  margin-top: 6px; font-size: 11px;
+  margin-top: 6px; font-size: 14px;
   background: rgba(201,168,76,0.1);
   border-left: 3px solid var(--gold);
   padding: 5px 10px; border-radius: 0 4px 4px 0;
@@ -530,8 +535,8 @@ canvas { display: none; }
   display: flex; gap: 14px; align-items: flex-start;
 }
 .feature-icon { font-size: 24px; flex-shrink: 0; margin-top: 2px; }
-.feature-body h4 { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
-.feature-body p  { font-size: 12px; color: var(--sage); line-height: 1.7; }
+.feature-body h4 { font-size: 16px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
+.feature-body p  { font-size: 15px; color: var(--sage); line-height: 1.7; }
 
 .tips-list { display: flex; flex-direction: column; gap: 8px; }
 .tip-item {
@@ -540,7 +545,7 @@ canvas { display: none; }
   background: var(--cream);
   border-radius: 8px;
   border: 1px solid var(--border);
-  font-size: 12px; color: var(--sage); line-height: 1.7;
+  font-size: 15px; color: var(--sage); line-height: 1.7;
 }
 .tip-item::before { content: '💡'; flex-shrink: 0; margin-top: 1px; }
 
@@ -598,7 +603,7 @@ canvas { display: none; }
         <p>或 <label>點擊選擇圖片<input type="file" id="fileInput" accept="image/*" multiple onchange="handleFiles(this.files)"></label></p>
       </div>
       <div id="imageThumbs"></div>
-      <div id="imageWarn" style="display:none;margin-top:8px;padding:8px 10px;font-size:12px;line-height:1.6;color:#b42318;background:rgba(180,35,24,0.06);border:1px solid rgba(180,35,24,0.3);border-radius:4px;"></div>
+      <div id="imageWarn" style="display:none;margin-top:8px;padding:8px 10px;font-size:15px;line-height:1.6;color:#b42318;background:rgba(180,35,24,0.06);border:1px solid rgba(180,35,24,0.3);border-radius:4px;"></div>
 
       <button id="analyzeBtn" onclick="analyzeContent()" disabled>
         <div class="spinner" id="spinner"></div>
@@ -689,25 +694,31 @@ canvas { display: none; }
 <!-- JPEG Preview -->
 <div class="preview-wrap">
   <div id="previewSection">
-    <div class="preview-dual">
-      <div class="preview-card">
-        <div class="preview-card-header">
-          <h3>📱 摘要字卡</h3>
-          <a id="dlLinkSummary" class="btn btn-gold" style="font-size:12px;padding:6px 14px;" download="summary_card.jpg">⬇ 下載</a>
+    <!-- 一次看一張大圖，左上切換；傳送時兩張都會送 -->
+    <div class="preview-card">
+      <div class="preview-card-header">
+        <div class="lang-tabs" id="previewTabs" role="group" aria-label="切換預覽">
+          <button type="button" class="lang-tab active" data-card="summary" aria-pressed="true"  onclick="showPreviewCard('summary')">📱 摘要字卡</button>
+          <button type="button" class="lang-tab"        data-card="full"    aria-pressed="false" onclick="showPreviewCard('full')">📄 全文版</button>
         </div>
-        <img id="previewImgSummary" src="" alt="摘要字卡預覽" style="max-width:100%;border:1px solid var(--border);border-radius:4px;display:block;">
+        <span class="preview-note">傳送時兩張都會送出</span>
       </div>
-      <div class="preview-card">
-        <div class="preview-card-header">
-          <h3>📄 全文版</h3>
-          <div class="lang-tabs" id="fullStyleToggle" style="margin:0 8px 0 auto;align-items:center;" title="全文版樣式">
-            <span style="font-size:12px;color:var(--sage);">樣式</span>
+      <div class="preview-pane" data-card="summary">
+        <div class="preview-tools">
+          <a id="dlLinkSummary" class="btn btn-gold" download="summary_card.jpg">⬇ 下載摘要字卡</a>
+        </div>
+        <img id="previewImgSummary" class="preview-img" src="" alt="摘要字卡預覽">
+      </div>
+      <div class="preview-pane" data-card="full" hidden>
+        <div class="preview-tools">
+          <div class="lang-tabs" id="fullStyleToggle" title="全文版樣式">
+            <span>樣式</span>
             <button type="button" class="lang-tab" data-style="classic"  onclick="setFullStyle('classic')">經典</button>
             <button type="button" class="lang-tab" data-style="magazine" onclick="setFullStyle('magazine')">新版</button>
           </div>
-          <a id="dlLinkFull" class="btn btn-gold" style="font-size:12px;padding:6px 14px;" download="full_card.jpg">⬇ 下載</a>
+          <a id="dlLinkFull" class="btn btn-gold" download="full_card.jpg">⬇ 下載全文版</a>
         </div>
-        <img id="previewImgFull" src="" alt="全文版預覽" style="max-width:100%;border:1px solid var(--border);border-radius:4px;display:block;">
+        <img id="previewImgFull" class="preview-img" src="" alt="全文版預覽">
       </div>
     </div>
   </div>
@@ -770,7 +781,7 @@ canvas { display: none; }
           <p>以結構化清單呈現 3–5 條研究重點，搭配金色設計，最適合快速閱讀與分享。LINE 縮圖即可看到全部重點。</p>
           <ul>
             <li>適合：論文重點、研究發現、數據摘要</li>
-            <li>字體：標題 52px、重點 28px</li>
+            <li>字體：標題 56px、重點 36px</li>
             <li>風格：金底重點、品牌感強</li>
           </ul>
         </div>
@@ -780,7 +791,7 @@ canvas { display: none; }
           <p>以段落形式呈現文章完整摘要，適合需要保留完整脈絡的文章，圖片自動依內容長度調整高度。</p>
           <ul>
             <li>適合：長篇報導、深度分析、政策文件</li>
-            <li>字體：標題 56px、內文 28px</li>
+            <li>字體：標題 60px、內文 36px</li>
             <li>風格：簡潔排版、閱讀感佳</li>
           </ul>
         </div>
@@ -894,7 +905,7 @@ canvas { display: none; }
 <canvas id="canvas" width="1080" height="1350"></canvas>
 
 <script src="config.js?v=14"></script>
-<script src="card-renderer.js?v=20"></script>
+<script src="card-renderer.js?v=21"></script>
 <script>
 'use strict';
 
@@ -1892,6 +1903,15 @@ function _exportFullJpeg(canvas, filename) {
   document.getElementById('previewImgFull').src  = jpegDataUrlFull;
   document.getElementById('dlLinkFull').href     = jpegDataUrlFull;
   document.getElementById('dlLinkFull').download = filename;
+}
+
+/* 預覽一次顯示一張；只切換畫面，兩張圖都保留、傳送不受影響 */
+function showPreviewCard(card) {
+  document.querySelectorAll('.preview-pane').forEach(p => { p.hidden = p.dataset.card !== card; });
+  document.querySelectorAll('#previewTabs .lang-tab').forEach(b => {
+    const on = b.dataset.card === card;
+    b.classList.toggle('active', on); b.setAttribute('aria-pressed', on);
+  });
 }
 
 function _showPreviewReady(noScroll) {
