@@ -1179,6 +1179,7 @@ async function translateLangs() {
                                  `翻譯中… ${done}/${codes.length}`);
   setProgress(5, `翻譯中… 0/${codes.length}`);
 
+  const nameWarn = [];
   const one = async (code) => {
     const meta = LANG_META[code];
     const content = [];
@@ -1196,7 +1197,7 @@ ${LOCALIZED_TERM_LANGS.includes(code)
 
 ${FIDELITY_RULES}
 
-${meta.promptExtra ? meta.promptExtra + '\n\n' : ''}只輸出 JSON，不加任何說明或 markdown：
+${sourceNames.length ? '【名稱必須逐字照抄】以下名稱原文沒有外文名，請原封不動放中文原名，不可翻譯、拼音或改用當地漢字寫法：' + sourceNames.join('、') + '\n\n' : ''}${meta.promptExtra ? meta.promptExtra + '\n\n' : ''}只輸出 JSON，不加任何說明或 markdown：
 {
   "title":     "${meta.name}標題",
   "editorial": "核心發現一句話",
@@ -1208,7 +1209,7 @@ ${meta.promptExtra ? meta.promptExtra + '\n\n' : ''}只輸出 JSON，不加任�
 ${tmpl}
 ${lastSource.text ? '\n【原文】\n' + lastSource.text : '\n（原文為截圖，請直接判讀上方圖片）'}` });
 
-    const txt = await callClaude({
+    const ask = async () => { const txt = await callClaude({
       system:  '你是醫療生技資訊翻譯助手。只輸出 JSON，不要加任何說明。',
       content,
       // 高棉文、寮文、維吾爾文產出速度較慢（每秒 token 數約為拉丁語系的三分之一），
@@ -1226,7 +1227,19 @@ ${lastSource.text ? '\n【原文】\n' + lastSource.text : '\n（原文為截圖
       editorial: obj.editorial || '',
       abstract:  obj.abstract  || '',
       keyPoints: Array.isArray(obj.keyPoints) ? obj.keyPoints : [],
-    };
+    }; };
+
+    // 名稱沒照抄就帶著錯誤重做一次；仍有漏的就提醒人看
+    let v = await ask(), lost = missingNames(langData.zh, v);
+    if (lost.length) {
+      content[content.length - 1].text += '\n\n【上一次的錯誤，這次務必改正】以下欄位沒有寫出中文原名：\n' + namesText(lost);
+      try {
+        const v2 = await ask(), lost2 = missingNames(langData.zh, v2);
+        if (lost2.length < lost.length) { v = v2; lost = lost2; }
+      } catch (e) { console.warn(e); }
+    }
+    if (lost.length) nameWarn.push(meta.label);
+    return v;
   };
 
   const settled = await Promise.allSettled(codes.map(c => one(c).finally(tick)));
@@ -1243,7 +1256,8 @@ ${lastSource.text ? '\n【原文】\n' + lastSource.text : '\n（原文為截圖
   const okCount = codes.length - failed.length;
   showStatus(failed.length
     ? `完成 ${okCount}/${codes.length} 種，失敗：${failed.join('、')}`
-    : `${okCount} 種語言已產出 ✓`, failed.length ? 'err' : 'ok');
+    : `${okCount} 種語言已產出 ✓` + (nameWarn.length ? `；${nameWarn.join('、')}的公司或人名可能不是原文寫法，請確認` : ''),
+    failed.length || nameWarn.length ? 'err' : 'ok');
   btn.disabled = false;
 }
 
@@ -1256,6 +1270,37 @@ function updateTranslateBtn() {
 }
 
 /* 解析完成後把 i18n 收進 langData。整份 JSON 解析失敗回傳 -1。 */
+/* ── 名稱保真（2026-12-29）：原文只有中文名的公司、品牌、產品、人名，外文欄位必須照放中文原名 ──
+   只靠提示詞不夠：實測 AI 仍會自創英文名，核對也會放過。所以由 Step 1 先列出名稱，再用程式比對——
+   中文欄位提到、對應的外文欄位卻沒有原名，就是被改寫了。 */
+const hasHan = t => /[\u3400-\u9FFF]/.test(t);
+let sourceNames = [];
+function setSourceNames(raw) {
+  const text = lastSource.text;
+  const inSrc = t => !text || text.includes(t);          // 只有截圖時沒有文字可比，採用 AI 讀到的
+  const list = (Array.isArray(raw) ? raw : [])
+    .map(x => ({ name: String(x?.name || '').trim(), foreign: String(x?.foreign || '').trim() }))
+    .filter(x => x.name.length >= 2 && hasHan(x.name) && !/[a-z]{3,}/i.test(x.name) && inSrc(x.name))
+    .filter(x => !(x.foreign && !hasHan(x.foreign) && inSrc(x.foreign)))   // 原文自己附了外文名，兩種寫法都可以
+    .map(x => x.name);
+  sourceNames = [...new Set(list)].slice(0, 60);
+}
+// 回傳 [{ field, names }]：外文欄位 f 少了對應中文欄位 z 提到的哪些原名
+function missingNames(z, f) {
+  const out = [];
+  const cmp = (field, a, b) => {
+    if (!a || !b) return;
+    // 「甲乙」是「甲乙科技」的一部分時，只看較長的那個
+    const hit = sourceNames.filter(n => a.includes(n));
+    const names = hit.filter(n => !b.includes(n) && !hit.some(m => m !== n && m.includes(n)));
+    if (names.length) out.push({ field, names });
+  };
+  for (const k of ['title', 'editorial', 'abstract']) cmp(k, z[k], f[k]);
+  (z.keyPoints || []).forEach((t, i) => cmp(`keyPoints[${i}]`, t, (f.keyPoints || [])[i]));
+  return out;
+}
+const namesText = list => list.map(x => `${x.field}：缺「${x.names.join('」「')}」`).join('\n');
+
 function absorbI18n(buffer) {
   let txt = buffer.trim().replace(/^```(?:json)?/, '').replace(/```$/, '').trim();
   const a = txt.indexOf('{'), b = txt.lastIndexOf('}');
@@ -1263,6 +1308,7 @@ function absorbI18n(buffer) {
   let obj;
   try { obj = JSON.parse(txt.slice(a, b + 1)); } catch { return -1; }
 
+  setSourceNames(obj.names);
   langData = {};
   langData.zh = {
     title:     obj.titleZh   || '',
@@ -1446,7 +1492,12 @@ const FIDELITY_RULES =
 4. 數字的說明必須照原文的名詞，例如 40 provenances＝40 個「種源」、120 sites＝120 個「採樣點」，不可改成「種子數」「樣本數」等別的量。
 5. 不可加入原文沒有的應用、意義、推論或比喻（例如「為產業應用開闢新方向」「關鍵開關」「可望用於治療」）；原文有寫的意義才可以寫，而且強度照原文。
 6. 專業術語用該領域的標準譯名，不可換成相近但不同的概念（例：incidence＝發生率，不是盛行率 prevalence；emergence＝出土／出苗，不是發芽 germination）；部位、構造等名詞沒把握時，在譯名後括號附英文原文。
-7. 物種、基因、藥名：中文俗名沒有把握就直接照原文學名或原名寫，不可猜一個相近的中文名（例：Quercus variabilis＝栓皮櫟，不是麻櫟 Quercus acutissima）。物種第一次出現寫成「中文名（學名）」，學名一字不改照抄原文；不要加 * 或 _ 等斜體標記（字卡無法顯示斜體）。`;
+7. 物種、基因、藥名：中文俗名沒有把握就直接照原文學名或原名寫，不可猜一個相近的中文名（例：Quercus variabilis＝栓皮櫟，不是麻櫟 Quercus acutissima）。物種第一次出現寫成「中文名（學名）」，學名一字不改照抄原文；不要加 * 或 _ 等斜體標記（字卡無法顯示斜體）。
+8. 公司、品牌、產品與人名：只能用原文出現過的寫法，不可自行翻譯、拼音或猜一個外文名——猜錯會變成另一家公司或另一個人。
+   - 原文只有中文名時，英文與其他所有語言的標題、重點、摘要都直接放中文原名，不加註任何外文名。例：原文只寫「甲乙生技」，英文寫「甲乙生技 has launched…」，不可寫成「Jiayi Biotech」。
+   - 原文有附外文名（例：甲乙生技（ABC Bio））才可以用，拼法一字不改照抄。
+   - 原文只有外文公司名或產品名時，中文版直接保留外文，不要自創中文名；外國人名可音譯，但必須括號附原文。
+   - 大學、政府機關、國際組織可用確定無誤的官方外文名；沒把握就保留原文。`;
 
 function buildPrompt() {
   const content = [];
@@ -1463,6 +1514,7 @@ function buildPrompt() {
     `i18n 內每個語言的內容【必須直接從原文翻譯】，不可從繁體中文版再轉譯一次。\n` +
     `醫學專有名詞（藥名、基因名、疾病名、檢驗項目、儀器與技術名稱）一律保留英文原文不翻譯，必要時在其後以括號加註當地語言說明。\n` +
     `每個語言的 keyPoints 條數與順序必須與 zh 完全一一對應。\n` +
+    `【名稱】names 裡 foreign 是空字串的名稱，在 i18n 每個語言的 title、editorial、keyPoints、abstract 都要原封不動放中文原名，不可翻譯或拼音。\n` +
     `語言代碼：${extra.map(c => c + '=' + LANG_META[c].name).join('、')}。\n\n`;
   const srcHint = images.length > 0 && !rawText
     ? '請從截圖中識別所有文字、表格、圖表，萃取下列資訊。若截圖含表格，abstract 請以 | 分隔欄位格式呈現。'
@@ -1471,6 +1523,7 @@ function buildPrompt() {
   content.push({ type: 'text', text: `${srcHint}只輸出 JSON，不加任何說明或 markdown。
 
 {
+  "names":     [{ "name": "先逐字列出原文中的公司、品牌、產品、人名（不含大學、政府機關、國際組織），照原文寫法", "foreign": "原文裡緊跟著附上的外文名，照抄；原文沒附就填空字串，不可自己翻" }],
   "titleZh":   "繁體中文標題（若是英文則翻譯）",
   "titleOrig": "英文原標題（若文章本身是中文則留空）",
   "source":    "來源名稱，例如 Nature Medicine / GEN Edge / arXiv",
@@ -1611,6 +1664,7 @@ const CHECK_PROMPT =
 - omission：漏掉會改變意思的限定詞（部位、物種、條件，例：in the liver＝在肝臟）。
 - term：專業術語的中文譯名不是該領域的標準譯名，或換成相近但不同的概念（例：incidence 發生率寫成盛行率、emergence 出苗寫成發芽或萌發）。字卡裡每個專業術語（部位、構造、基因、方法、指標）都要逐一對照原文的英文，確認譯名正確。
 - species：物種的中文名與原文學名對不上（例：Quercus variabilis 是栓皮櫟，寫成麻櫟就是錯；麻櫟是 Quercus acutissima），或學名拼寫與原文不同。字卡中每個物種中文名都要對照原文學名；沒把握的中文名改成照原文學名。
+- name：公司、品牌、產品、人名出現原文沒有的外文名或中文名（例：原文只寫「甲乙生技」，英文欄位寫成「Jiayi Biotech」就是錯，即使看起來合理也一樣）。請把字卡每個欄位（特別是 en.*）裡的公司、品牌、產品與人名逐一列出，到原文搜尋同樣的拼法；搜不到就改回原文的寫法（原文是中文就在英文句子裡直接放中文原名）。例外：大學、政府機關、國際組織的官方外文名，以及外國人名音譯後括號附原文。
 
 修正規則：
 - 每個問題都給修正後的【整個欄位】內容（fixed），只改有問題的地方，其餘文字、長度、語氣、** 標記原樣保留。
@@ -1620,12 +1674,12 @@ const CHECK_PROMPT =
 
 只輸出 JSON，不加任何說明或 markdown：
 {"issues":[{"field":"欄位路徑","type":"錯誤類型","problem":"一句話說明錯在哪，引用原文依據","fixed":"修正後的完整欄位值"}]}
-field 只能是：title、editorial、keyPoints[i]、abstract、why、stats、sections[i].body、sections[i].heading、en.editorial、en.keyPoints[i]、en.abstract（i 從 0 起算）。
+field 只能是：title、editorial、keyPoints[i]、abstract、why、stats、sections[i].body、sections[i].heading、en.title、en.editorial、en.keyPoints[i]、en.abstract（i 從 0 起算）。
 stats 的 fixed 是完整陣列 [{"value","label"}]，value 不可改，可刪項。`;
 
 const FC_LABEL = {
   title: '中文標題', editorial: '一句話重點', abstract: '摘要', why: '為什麼值得關注', stats: '數據格',
-  keyPoints: '重點', 'en.editorial': '英文一句話重點', 'en.abstract': '英文摘要', 'en.keyPoints': '英文重點',
+  keyPoints: '重點', 'en.title': '英文標題', 'en.editorial': '英文一句話重點', 'en.abstract': '英文摘要', 'en.keyPoints': '英文重點',
 };
 function fcLabel(path) {
   let m;
@@ -1641,7 +1695,7 @@ function cardSnapshot() {
   return {
     title: z.title, editorial: z.editorial, keyPoints: z.keyPoints || [], abstract: z.abstract,
     stats: m.stats || [], sections: (m.sections || []).map(x => ({ heading: x.heading, body: x.body })), why: m.why || '',
-    en: { editorial: e.editorial || '', keyPoints: e.keyPoints || [], abstract: e.abstract || '' },
+    en: { title: e.title || '', editorial: e.editorial || '', keyPoints: e.keyPoints || [], abstract: e.abstract || '' },
   };
 }
 
@@ -1694,7 +1748,10 @@ function startFactCheck() {
   const snap = cardSnapshot();
   const before = JSON.stringify(snap);
   const content = lastSource.imgs.map(im => ({ type: 'image', source: { type: 'base64', media_type: im.mediaType, data: im.base64 } }));
+  const lost = missingNames(langData.zh || EMPTY_LANG(), langData.en || EMPTY_LANG());
   content.push({ type: 'text', text: CHECK_PROMPT
+    + (sourceNames.length ? '\n\n【原文沒有附外文名的名稱】en.* 欄位只能直接寫這些中文原名，出現任何英文譯名、拼音或自創簡稱都是 name 錯誤：\n' + sourceNames.join('、') : '')
+    + (lost.length ? '\n\n【程式已確認有誤，必須修正】以下英文欄位對應的中文有提到這些名稱，英文卻沒有寫出原名。請把自創的外文名換回中文原名；若英文是用別的說法帶過，也請補上原名：\n' + namesText(lost.map(x => ({ ...x, field: 'en.' + x.field }))) : '')
     + '\n\n【字卡欄位】\n<card_fields>\n' + JSON.stringify(snap, null, 1) + '\n</card_fields>'
     + (lastSource.text
         ? '\n\n【原文】\n<source_document>\n' + lastSource.text + '\n</source_document>'
@@ -1725,6 +1782,17 @@ function startFactCheck() {
 }
 
 function applyFactCheck(issues, before) {
+  applyIssues(issues, before);
+  // 核對完再用程式比對一次名稱；還有漏的就明說，不能顯示「沒有問題」
+  const left = missingNames(langData.zh || EMPTY_LANG(), langData.en || EMPTY_LANG());
+  if (left.length) {
+    const el = document.getElementById('checkNote');
+    const old = [...el.querySelectorAll('.check-item')].map(x => x.textContent);
+    setCheckNote('warn', '⚠️ AI 原文核對完成，但英文的公司、產品或人名可能不是原文寫法，請人工確認',
+      [...old, ...left.map(x => `請人工確認｜${fcLabel('en.' + x.field)}：沒有看到原名「${x.names.join('」「')}」`)]);
+  }
+}
+function applyIssues(issues, before) {
   if (!issues.length) { setCheckNote('ok', '✓ AI 原文核對：沒有發現與原文矛盾的地方'); return; }
   // 核對期間使用者改過任何欄位，就不自動覆蓋，只列出來請人看
   const edited = JSON.stringify(cardSnapshot()) !== before;
@@ -2258,7 +2326,7 @@ function clearAll() {
   renderThumbs();
   ['f_titleZh','f_titleOrig','f_source','f_date','f_abstract','f_url','f_keyPoints','f_editorial']
     .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-  langData = {}; currentLang = 'zh'; lastSource = { text: '', imgs: [] }; newArticle(); renderLangTabs(); updateTranslateBtn();
+  langData = {}; currentLang = 'zh'; lastSource = { text: '', imgs: [] }; sourceNames = []; newArticle(); renderLangTabs(); updateTranslateBtn();
   const lbl0 = document.getElementById('lbl_title'); if (lbl0) lbl0.textContent = '中文標題';
   jpegDataUrlSummary = null; jpegDataUrlFull = null;
   document.getElementById('previewSection').classList.remove('show');
